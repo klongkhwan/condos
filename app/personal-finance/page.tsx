@@ -1,9 +1,12 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import React, { useState, useMemo, useEffect } from "react";
-import { Plus, Copy, Edit, X, TrendingUp, TrendingDown, DollarSign, ChevronLeft, ChevronRight, BarChart3, Download, Wallet } from "lucide-react";
+import { Plus, Copy, Edit, X, TrendingUp, TrendingDown, DollarSign, ChevronLeft, ChevronRight, BarChart3, Download, Wallet, Search, ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 import { useNotification } from "@/lib/hooks/use-notification";
 import { StatsCard } from "@/components/ui/stats-card";
 import { Modal } from "@/components/ui/modal";
@@ -17,13 +20,15 @@ import {
   copyPersonalFinancesFromMonthAction,
   getYearlyPersonalFinanceSummaryAction,
   getAvailablePersonalFinanceYearsAction,
+  searchPersonalFinancesAction,
 } from "@/app/actions/personal-finance-actions";
 import type { PersonalFinanceRecord } from "@/lib/supabase";
+import { formatBaht } from "@/lib/utils"
 
 export default function PersonalFinancePage() {
   const { user } = useAuth();
   const monthInputRef = React.useRef<HTMLInputElement>(null);
-  
+
   // State for Month Selection (YYYY-MM format)
   const [selectedMonth, setSelectedMonth] = useState<string>("");
 
@@ -34,14 +39,14 @@ export default function PersonalFinancePage() {
     setSelectedMonth(currentMonth);
   }, []);
 
-  const { records, summary, loading, refetch } = usePersonalFinancesByMonth(user?.id, selectedMonth);
+  const { records, summary, loading, refetch, error } = usePersonalFinancesByMonth(user?.id, selectedMonth);
 
   const { setNotification, notificationElement } = useNotification();
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PersonalFinanceRecord | null>(null);
-  
+
   // Delete confirm states
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<PersonalFinanceRecord | null>(null);
@@ -65,6 +70,68 @@ export default function PersonalFinancePage() {
   const [yearlyReportData, setYearlyReportData] = useState<any[]>([]);
   const [isFetchingReport, setIsFetchingReport] = useState(false);
   const [availableYears, setAvailableYears] = useState<number[]>([]);
+
+  // Search across months
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [searchedText, setSearchedText] = useState("");
+  const [searchResults, setSearchResults] = useState<PersonalFinanceRecord[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchRequestId = React.useRef(0);
+
+  const handleSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const q = searchText.trim();
+    if (!user?.id || !q) return;
+    const requestId = ++searchRequestId.current;
+    setIsSearching(true);
+    try {
+      const result = await searchPersonalFinancesAction(q, user.id);
+      if (requestId !== searchRequestId.current) return; // closed or superseded
+      if (result.success) {
+        setSearchResults((result.data ?? []) as PersonalFinanceRecord[]);
+        setSearchedText(q);
+      } else {
+        setNotification({ message: result.message || "ค้นหาไม่สำเร็จ", type: "error" });
+      }
+    } catch (err: any) {
+      setNotification({ message: err.message || "เกิดข้อผิดพลาดในการค้นหา", type: "error" });
+    } finally {
+      if (requestId === searchRequestId.current) setIsSearching(false);
+    }
+  };
+
+  // Group search results by month (YYYY-MM), newest first
+  const searchResultsByMonth = useMemo(() => {
+    const groups = new Map<string, { month: string; records: PersonalFinanceRecord[]; income: number; expense: number }>();
+    for (const r of searchResults) {
+      const month = r.date.slice(0, 7);
+      let g = groups.get(month);
+      if (!g) {
+        g = { month, records: [], income: 0, expense: 0 };
+        groups.set(month, g);
+      }
+      g.records.push(r);
+      if (r.type === "income") g.income += r.amount;
+      else g.expense += r.amount;
+    }
+    return Array.from(groups.values()).sort((a, b) => b.month.localeCompare(a.month));
+  }, [searchResults]);
+
+  // Close and reset so the next open starts from an empty search
+  const closeSearchModal = () => {
+    searchRequestId.current++;
+    setIsSearchModalOpen(false);
+    setIsSearching(false);
+    setSearchText("");
+    setSearchedText("");
+    setSearchResults([]);
+  };
+
+  const goToMonth = (month: string) => {
+    setSelectedMonth(month);
+    closeSearchModal();
+  };
 
   // Handlers
   const formatMonthTh = (yyyyMm: string) => {
@@ -129,7 +196,7 @@ export default function PersonalFinancePage() {
   const openReportModal = async () => {
     if (!user?.id) return;
     setIsReportModalOpen(true);
-    
+
     // Fetch available years
     try {
       const yearsResult = await getAvailablePersonalFinanceYearsAction(user.id);
@@ -180,11 +247,11 @@ export default function PersonalFinancePage() {
       });
     } else {
       setEditingRecord(null);
-      
+
       // Default date to today if we're in the current month, else the 1st of the selected month
       const now = new Date();
       const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-      
+
       let defaultDate = "";
       if (selectedMonth === currentMonthStr) {
         // use local date
@@ -208,7 +275,7 @@ export default function PersonalFinancePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.amount || !formData.date) return;
-    
+
     setIsSaving(true);
     const dataToSubmit = {
       type: formData.type,
@@ -251,7 +318,7 @@ export default function PersonalFinancePage() {
 
   const confirmDelete = async () => {
     if (!recordToDelete) return;
-    
+
     try {
       const result = await deletePersonalFinanceAction(recordToDelete.id);
       if (result.success) {
@@ -276,6 +343,8 @@ export default function PersonalFinancePage() {
   const totalExpense = summary?.total_expense || 0;
   const netBalance = totalIncome - totalExpense;
 
+  if (error) return <MainLayout><QueryError onRetry={refetch} /></MainLayout>
+
   return (
     <MainLayout>
       <div className="space-y-4 sm:space-y-6">
@@ -286,87 +355,95 @@ export default function PersonalFinancePage() {
           description="ภาพรวมรายรับ-รายจ่ายประจำเดือน"
           icon={Wallet}
           actions={
-            <button
-              onClick={openReportModal}
-              className="flex items-center px-3 py-2 sm:px-4 bg-info hover:bg-info/90 text-info-foreground rounded-lg transition-colors text-sm"
+            <div className="flex items-center gap-2">
+            <Button variant="outline" aria-label="ค้นหารายการในทุกเดือน"
+              type="button" onClick={() => setIsSearchModalOpen(true)}
+              className="flex items-center sm:px-4"
+              title="ค้นหารายการในทุกเดือน"
+            >
+              <Search className="h-4 w-4 mr-1 sm:mr-2" />
+              ค้นหา
+            </Button>
+            <Button variant="info" aria-label="ดูรายงานผลรวมรายปี"
+              type="button" onClick={openReportModal}
+              className="flex items-center sm:px-4"
               title="ดูรายงานผลรวมรายปี"
             >
               <BarChart3 className="h-4 w-4 mr-1 sm:mr-2" />
               รายงาน
-            </button>
+            </Button>
+            </div>
           }
         />
 
         {/* Month Selector & Summary Row */}
         <div className="flex flex-col xl:flex-row gap-4 xl:gap-6 items-start">
             {/* Filter and Actions Group */}
-            <div className="flex flex-col gap-3 shrink-0 w-full xl:w-auto min-w-[280px]">
+            <div className="flex min-w-0 flex-col gap-3 shrink-0 w-full xl:w-auto xl:min-w-[280px]">
               <div className="bg-card rounded-lg border border-border p-2 sm:p-4 flex items-center justify-center">
                 <div className="flex items-center justify-between w-full space-x-2">
-                  <button
+                  <Button variant="ghost" size="icon-sm"
+                    type="button"
+                    aria-label="เดือนก่อนหน้า"
                     onClick={handlePrevMonth}
-                    className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-full transition-colors flex-shrink-0"
+                    className="flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent flex-shrink-0"
                   >
                     <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" />
-                  </button>
-                  
-                  <div 
-                    className="relative flex items-center justify-center flex-1 cursor-pointer group"
-                    onClick={() => {
-                      try {
-                        monthInputRef.current?.showPicker();
-                      } catch (e) {
-                        monthInputRef.current?.focus();
-                      }
-                    }}
+                  </Button>
+
+                  <div
+                    className="relative flex min-h-11 min-w-0 items-center justify-center flex-1 cursor-pointer group rounded-md focus-within:ring-2 focus-within:ring-ring"
                   >
                     <span className="text-lg sm:text-xl font-bold text-foreground text-center group-hover:text-primary transition-colors">
                       {formatMonthTh(selectedMonth)}
                     </span>
-                    <input 
+                    <input
                       ref={monthInputRef}
-                      type="month" 
+                      aria-label="เลือกเดือนที่แสดง"
+                      type="month"
                       value={selectedMonth}
                       onChange={(e) => setSelectedMonth(e.target.value)}
-                      className="absolute inset-0 opacity-0 pointer-events-none"
-                      tabIndex={-1}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      onClick={() => { try { monthInputRef.current?.showPicker(); } catch { monthInputRef.current?.focus(); } }}
                     />
                   </div>
 
-                  <button
+                  <Button variant="ghost" size="icon-sm"
+                    type="button"
+                    aria-label="เดือนถัดไป"
                     onClick={handleNextMonth}
-                    className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-full transition-colors flex-shrink-0"
+                    className="flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent flex-shrink-0"
                   >
                     <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" />
-                  </button>
+                  </Button>
                 </div>
               </div>
-              
-              <button
-                 onClick={handleCopyMonth}
+
+              <Button variant="outline" aria-label="คัดลอกข้อมูลจากเดือนอื่นมายังเดือนปัจจุบัน"
+                 type="button" onClick={handleCopyMonth}
                  title="คัดลอกข้อมูลจากเดือนอื่นมายังเดือนปัจจุบัน"
-                 className="w-full justify-center items-center flex px-3 py-2 sm:px-4 bg-card hover:bg-accent text-foreground rounded-lg transition-colors border border-border text-sm shadow-sm"
+                 className="w-full justify-center items-center flex sm:px-4 shadow-sm"
               >
                  <Copy className="h-4 w-4 mr-1 sm:mr-2 text-muted-foreground" />
                  <span>คัดลอกข้อมูลจากเดือนอื่น</span>
-              </button>
+              </Button>
             </div>
 
             {/* Stats */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
                <StatsCard
                   title="รายรับรวม"
-                  value={`฿${totalIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  value={formatBaht(totalIncome)}
                   icon={TrendingUp}
                 />
                 <StatsCard
                   title="รายจ่ายรวม"
-                  value={`฿${totalExpense.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  value={formatBaht(totalExpense)}
                   icon={TrendingDown}
                 />
                 <StatsCard
                   title="ยอดคงเหลือสุทธิ"
-                  value={`฿${netBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  value={formatBaht(netBalance)}
                   valueClassName={netBalance > 0 ? "text-success" : netBalance < 0 ? "text-destructive" : "text-foreground"}
                   icon={DollarSign}
                   trend={
@@ -380,13 +457,13 @@ export default function PersonalFinancePage() {
 
         {/* Split Tables */}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 items-start">
-          
+
           {/* Income Table */}
-          <div className="bg-card rounded-xl border border-border overflow-hidden shadow-sm flex flex-col h-[400px] sm:h-[600px]">
-            <div className="bg-primary/20 px-4 py-3 border-b border-primary/30 flex justify-between items-center shrink-0">
+          <div className="surface-card overflow-hidden flex flex-col h-[400px] sm:h-[600px]">
+            <div className="bg-success-muted px-4 py-3 border-b border-primary/30 flex justify-between items-center shrink-0">
                <h3 className="font-semibold text-success">รายรับ</h3>
-               <button 
-                  onClick={() => {
+               <Button variant="ghost" size="icon-sm" aria-label="เพิ่มรายรับ"
+                  type="button" onClick={() => {
                      setEditingRecord(null);
                      const now = new Date();
                      const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -401,11 +478,11 @@ export default function PersonalFinancePage() {
                      setFormData({ type: "income", amount: "", date: defaultDate, description: "" });
                      setIsModalOpen(true);
                   }}
-                  className="p-1 hover:bg-success-muted rounded-md transition-colors text-success"
+                  className="hover:bg-success-muted text-success"
                   title="เพิ่มรายรับ"
                >
                  <Plus className="h-4 w-4" />
-               </button>
+               </Button>
             </div>
             <div className="overflow-auto flex-1">
               <table className="w-full text-left text-sm text-foreground relative">
@@ -430,12 +507,12 @@ export default function PersonalFinancePage() {
                         <td className="px-3 py-3 break-all sm:break-normal">{record.description || "-"}</td>
                         <td className="px-3 py-3 whitespace-nowrap text-right sm:text-left">{new Date(record.date).toLocaleDateString("th-TH")}</td>
                         <td className="px-3 py-3 whitespace-nowrap text-right font-medium text-success">
-                          {record.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {formatBaht(record.amount)}
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap text-center">
                            <div className="flex justify-center space-x-1">
-                              <button onClick={() => openModal(record)} className="text-info hover:text-info p-1.5 hover:bg-info-muted rounded-md transition-colors" title="แก้ไข"><Edit className="h-3.5 w-3.5" /></button>
-                              <button onClick={() => handleDeleteClick(record)} className="text-destructive hover:text-destructive p-1.5 hover:bg-destructive-muted rounded-md transition-colors" title="ลบ"><X className="h-3.5 w-3.5" /></button>
+                              <Button variant="ghost" size="icon-sm" aria-label="แก้ไข" type="button" onClick={() => openModal(record)} className="text-info hover:text-info p-1.5 hover:bg-info-muted" title="แก้ไข"><Edit className="h-3.5 w-3.5" /></Button>
+                              <Button variant="ghost" size="icon-sm" aria-label="ลบ" type="button" onClick={() => handleDeleteClick(record)} className="text-destructive hover:text-destructive p-1.5 hover:bg-destructive-muted" title="ลบ"><X className="h-3.5 w-3.5" /></Button>
                            </div>
                         </td>
                       </tr>
@@ -447,11 +524,11 @@ export default function PersonalFinancePage() {
           </div>
 
           {/* Expense Table */}
-          <div className="bg-card rounded-xl border border-border overflow-hidden shadow-sm flex flex-col h-[400px] sm:h-[600px]">
-            <div className="bg-destructive/20 px-4 py-3 border-b border-destructive/30 flex justify-between items-center shrink-0">
+          <div className="surface-card overflow-hidden flex flex-col h-[400px] sm:h-[600px]">
+            <div className="bg-destructive-muted px-4 py-3 border-b border-destructive/30 flex justify-between items-center shrink-0">
                <h3 className="font-semibold text-destructive">รายจ่าย</h3>
-               <button 
-                  onClick={() => {
+               <Button variant="ghost" size="icon-sm" aria-label="เพิ่มรายจ่าย"
+                  type="button" onClick={() => {
                      setEditingRecord(null);
                      const now = new Date();
                      const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -466,11 +543,11 @@ export default function PersonalFinancePage() {
                      setFormData({ type: "expense", amount: "", date: defaultDate, description: "" });
                      setIsModalOpen(true);
                   }}
-                  className="p-1 hover:bg-destructive-muted rounded-md transition-colors text-destructive"
+                  className="hover:bg-destructive-muted text-destructive"
                   title="เพิ่มรายจ่าย"
                >
                  <Plus className="h-4 w-4" />
-               </button>
+               </Button>
             </div>
             <div className="overflow-auto flex-1">
               <table className="w-full text-left text-sm text-foreground relative">
@@ -495,12 +572,12 @@ export default function PersonalFinancePage() {
                         <td className="px-3 py-3 break-all sm:break-normal">{record.description || "-"}</td>
                         <td className="px-3 py-3 whitespace-nowrap text-right sm:text-left">{new Date(record.date).toLocaleDateString("th-TH")}</td>
                         <td className="px-3 py-3 whitespace-nowrap text-right font-medium text-destructive">
-                          {record.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {formatBaht(record.amount)}
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap text-center">
                            <div className="flex justify-center space-x-1">
-                              <button onClick={() => openModal(record)} className="text-info hover:text-info p-1.5 hover:bg-info-muted rounded-md transition-colors" title="แก้ไข"><Edit className="h-3.5 w-3.5" /></button>
-                              <button onClick={() => handleDeleteClick(record)} className="text-destructive hover:text-destructive p-1.5 hover:bg-destructive-muted rounded-md transition-colors" title="ลบ"><X className="h-3.5 w-3.5" /></button>
+                              <Button variant="ghost" size="icon-sm" aria-label="แก้ไข" type="button" onClick={() => openModal(record)} className="text-info hover:text-info p-1.5 hover:bg-info-muted" title="แก้ไข"><Edit className="h-3.5 w-3.5" /></Button>
+                              <Button variant="ghost" size="icon-sm" aria-label="ลบ" type="button" onClick={() => handleDeleteClick(record)} className="text-destructive hover:text-destructive p-1.5 hover:bg-destructive-muted" title="ลบ"><X className="h-3.5 w-3.5" /></Button>
                            </div>
                         </td>
                       </tr>
@@ -514,8 +591,8 @@ export default function PersonalFinancePage() {
       </div>
 
       {/* Add / Edit Modal */}
-      <Modal 
-         isOpen={isModalOpen} 
+      <Modal
+         isOpen={isModalOpen}
          onClose={() => setIsModalOpen(false)}
          title={editingRecord ? "แก้ไขรายการ" : "เพิ่มรายการใหม่"}
       >
@@ -529,9 +606,10 @@ export default function PersonalFinancePage() {
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, type: "income" })}
-                  className={`py-2.5 px-4 rounded-lg border flex items-center justify-center gap-2 transition-all ${
+                  aria-pressed={formData.type === "income"}
+                  className={`action border ${
                     formData.type === "income"
-                      ? "bg-primary/20 border-primary text-success font-medium"
+                      ? "bg-success-muted border-primary text-success font-medium"
                       : "bg-card border-border text-muted-foreground hover:bg-accent"
                   }`}
                 >
@@ -541,9 +619,10 @@ export default function PersonalFinancePage() {
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, type: "expense" })}
-                  className={`py-2.5 px-4 rounded-lg border flex items-center justify-center gap-2 transition-all ${
+                  aria-pressed={formData.type === "expense"}
+                  className={`action border ${
                     formData.type === "expense"
-                      ? "bg-destructive/20 border-destructive text-destructive font-medium"
+                      ? "bg-destructive-muted border-destructive text-destructive font-medium"
                       : "bg-card border-border text-muted-foreground hover:bg-accent"
                   }`}
                 >
@@ -562,7 +641,7 @@ export default function PersonalFinancePage() {
                 required
                 value={formData.date}
                 onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                className="w-full px-3 py-2 bg-card border border-input rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-colors"
+                className="control w-full"
               />
             </div>
 
@@ -575,7 +654,7 @@ export default function PersonalFinancePage() {
                 placeholder="เช่น ค่าข้าว, เงินเดือน, บิลค่าน้ำ..."
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                className="w-full px-3 py-2 bg-card border border-input rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-colors"
+                className="control w-full"
               />
             </div>
 
@@ -591,25 +670,25 @@ export default function PersonalFinancePage() {
                 placeholder="0.00"
                 value={formData.amount}
                 onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                className="w-full px-3 py-2 bg-card border border-input rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-colors"
+                className="control w-full"
               />
             </div>
 
             <div className="flex gap-3 pt-4">
-              <button
+              <Button variant="ghost"
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="flex-1 px-4 py-2 bg-muted hover:bg-accent text-foreground rounded-lg transition-colors font-medium"
+                className="flex-1 bg-muted hover:bg-accent text-foreground"
               >
                 ยกเลิก
-              </button>
-              <button
+              </Button>
+              <Button variant="default"
                 type="submit"
-                disabled={isSaving}
-                className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground rounded-lg transition-colors font-medium flex justify-center items-center"
+                disabled={isSaving} aria-busy={isSaving}
+                className="flex-1 flex justify-center items-center"
               >
                 {isSaving ? "กำลังบันทึก..." : "บันทึก"}
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -643,7 +722,7 @@ export default function PersonalFinancePage() {
           <div className="bg-info/10 border border-info/25 rounded-lg p-4 text-info text-sm">
             คุณต้องการคัดลอกข้อมูลรายรับ/รายจ่าย ทั้งหมดจากเดือนที่เลือก มาใส่ในเดือน <strong>{formatMonthTh(selectedMonth)}</strong> ใช่หรือไม่?
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium text-foreground mb-1.5" htmlFor="personal-finance-f4">
               เลือกเดือนต้นทาง
@@ -652,26 +731,100 @@ export default function PersonalFinancePage() {
               type="month"
               value={copySourceMonth}
               onChange={(e) => setCopySourceMonth(e.target.value)}
-              className="w-full px-3 py-2 bg-card border border-input rounded-lg text-foreground focus:ring-2 focus:ring-ring transition-colors"
+              className="control w-full"
             />
           </div>
 
           <div className="flex gap-3 pt-4">
-            <button
+            <Button variant="ghost"
               type="button"
               onClick={() => setIsCopyConfirmOpen(false)}
-              className="flex-1 px-4 py-2 bg-muted hover:bg-accent text-foreground rounded-lg transition-colors font-medium"
+              className="flex-1 bg-muted hover:bg-accent text-foreground"
             >
               ยกเลิก
-            </button>
-            <button
-              onClick={confirmCopyMonth}
+            </Button>
+            <Button variant="info"
+              type="button" onClick={confirmCopyMonth}
               disabled={isCopying || !copySourceMonth}
-              className="flex-1 px-4 py-2 bg-info hover:bg-info/90 disabled:opacity-50 text-info-foreground rounded-lg transition-colors font-medium flex justify-center items-center"
+              aria-busy={isCopying}
+              className="flex-1 flex justify-center items-center"
             >
               {isCopying ? "กำลังคัดลอก..." : "ยืนยันคัดลอก"}
-            </button>
+            </Button>
           </div>
+        </div>
+      </Modal>
+
+      {/* Search Modal */}
+      <Modal
+        isOpen={isSearchModalOpen}
+        onClose={closeSearchModal}
+        title="ค้นหารายการในทุกเดือน"
+        size="xl"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleSearch} className="flex gap-2">
+            <label htmlFor="personal-finance-search" className="sr-only">ข้อความที่ต้องการค้นหา</label>
+            <input id="personal-finance-search"
+              type="search"
+              autoFocus
+              placeholder="พิมพ์ข้อความ เช่น ค่าเน็ต, เงินเดือน..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              className="control w-full"
+            />
+            <Button variant="default" type="submit"
+              disabled={isSearching || !searchText.trim()} aria-busy={isSearching}
+              className="flex items-center shrink-0"
+            >
+              <Search className="h-4 w-4 mr-1 sm:mr-2" />
+              {isSearching ? "กำลังค้นหา..." : "ค้นหา"}
+            </Button>
+          </form>
+
+          {searchedText && !isSearching && (
+            <p className="text-sm text-muted-foreground">
+              {searchResults.length === 0
+                ? <>ไม่พบรายการที่มีข้อความ <strong className="text-foreground">&ldquo;{searchedText}&rdquo;</strong></>
+                : <>พบ <strong className="text-foreground">{searchResults.length}</strong> รายการ ใน <strong className="text-foreground">{searchResultsByMonth.length}</strong> เดือน สำหรับ <strong className="text-foreground">&ldquo;{searchedText}&rdquo;</strong></>}
+            </p>
+          )}
+
+          {searchResultsByMonth.length > 0 && (
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+              {searchResultsByMonth.map((group) => (
+                <div key={group.month} className="rounded-xl border border-border bg-card overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-muted/50 border-b border-border">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground">{formatMonthTh(group.month)}</span>
+                      <span className="text-xs text-muted-foreground">({group.records.length} รายการ)</span>
+                    </div>
+                    <Button variant="ghost" size="sm" type="button"
+                      onClick={() => goToMonth(group.month)}
+                      className="text-primary hover:text-primary"
+                      aria-label={`ไปที่เดือน ${formatMonthTh(group.month)}`}
+                    >
+                      ไปที่เดือนนี้
+                      <ArrowRight className="h-4 w-4 ml-1" />
+                    </Button>
+                  </div>
+                  <table className="w-full text-left text-sm text-foreground">
+                    <tbody className="divide-y divide-border">
+                      {group.records.map((r) => (
+                        <tr key={r.id} className="hover:bg-accent/50 transition-colors">
+                          <td className="px-4 py-2 break-all sm:break-normal">{r.description || "-"}</td>
+                          <td className="px-3 py-2 whitespace-nowrap text-muted-foreground w-28">{new Date(r.date).toLocaleDateString("th-TH")}</td>
+                          <td className={`px-4 py-2 whitespace-nowrap text-right font-medium w-32 ${r.type === "income" ? "text-success" : "text-destructive"}`}>
+                            {r.type === "income" ? "+" : "-"}{formatBaht(r.amount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -689,7 +842,7 @@ export default function PersonalFinancePage() {
                 <select id="personal-finance-f5"
                   value={reportYear}
                   onChange={(e) => fetchYearlyReport(parseInt(e.target.value))}
-                  className="px-3 py-1.5 bg-card border border-input rounded-lg text-foreground focus:ring-ring focus:border-ring text-sm"
+                  className="control bg-card"
                 >
                   {availableYears.map(year => (
                     <option key={year} value={year}>{year + 543}</option>
@@ -697,14 +850,14 @@ export default function PersonalFinancePage() {
                 </select>
              </div>
           </div>
-          
+
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <table className="w-full text-left text-sm text-foreground">
               <thead className="text-xs text-muted-foreground uppercase bg-card border-b border-border">
                 <tr>
                   <th className="px-3 py-2 font-medium text-center">เดือน</th>
-                  <th className="px-3 py-2 font-medium text-right text-success/80">รายรับ</th>
-                  <th className="px-3 py-2 font-medium text-right text-destructive/80">รายจ่าย</th>
+                  <th className="px-3 py-2 font-medium text-right text-success">รายรับ</th>
+                  <th className="px-3 py-2 font-medium text-right text-destructive">รายจ่าย</th>
                   <th className="px-3 py-2 font-medium text-right">ยอดสุทธิ</th>
                 </tr>
               </thead>
@@ -723,13 +876,13 @@ export default function PersonalFinancePage() {
                         <tr key={row.month} className="hover:bg-accent/50 transition-colors text-xs sm:text-sm">
                           <td className="px-3 py-1.5 sm:py-2 text-center font-medium">{monthName}</td>
                           <td className="px-3 py-1.5 sm:py-2 text-right text-success">
-                            {row.income.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatBaht(row.income)}
                           </td>
                           <td className="px-3 py-1.5 sm:py-2 text-right text-destructive">
-                            {row.expense.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatBaht(row.expense)}
                           </td>
                           <td className={`px-3 py-1.5 sm:py-2 text-right font-bold ${isPositive ? 'text-primary' : 'text-destructive'}`}>
-                            {row.net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatBaht(row.net)}
                           </td>
                         </tr>
                       );
@@ -738,13 +891,13 @@ export default function PersonalFinancePage() {
                     <tr className="bg-card/60 border-t-2 border-input font-bold text-xs sm:text-sm">
                        <td className="px-3 py-2 sm:py-3 text-center text-foreground">รวมทั้งปี</td>
                        <td className="px-3 py-2 sm:py-3 text-right text-success">
-                         {yearlyReportData.reduce((acc, row) => acc + row.income, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                         {formatBaht(yearlyReportData.reduce((acc, row) => acc + row.income, 0))}
                        </td>
                        <td className="px-3 py-2 sm:py-3 text-right text-destructive">
-                         {yearlyReportData.reduce((acc, row) => acc + row.expense, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                         {formatBaht(yearlyReportData.reduce((acc, row) => acc + row.expense, 0))}
                        </td>
                        <td className={`px-3 py-2 sm:py-3 text-right ${yearlyReportData.reduce((acc, row) => acc + row.net, 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
-                         {yearlyReportData.reduce((acc, row) => acc + row.net, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                         {formatBaht(yearlyReportData.reduce((acc, row) => acc + row.net, 0))}
                        </td>
                     </tr>
                   </>
@@ -752,14 +905,14 @@ export default function PersonalFinancePage() {
               </tbody>
             </table>
           </div>
-          
+
           <div className="pt-4 flex justify-end">
-            <button
-               onClick={() => setIsReportModalOpen(false)}
-               className="px-4 py-2 bg-muted hover:bg-accent text-foreground rounded-lg transition-colors font-medium"
+            <Button variant="ghost"
+               type="button" onClick={() => setIsReportModalOpen(false)}
+               className="bg-muted hover:bg-accent text-foreground"
             >
               ปิดหน้าต่าง
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>

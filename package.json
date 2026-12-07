@@ -5,6 +5,10 @@
   "homepage": "https://klongkhwan.github.io/condos/",
   "scripts": {
     "build": "next build",
+    "typecheck": "tsc --noEmit --incremental false",
+    "test": "node --test tests",
+    "benchmark": "node tests/query-benchmark.cjs",
+    "performance": "node tests/performance.cjs",
     "dev": "next dev",
     "lint": "next lint",
     "start": "next start",

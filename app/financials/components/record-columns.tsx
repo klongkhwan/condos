@@ -1,9 +1,12 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import { Edit, FileText, X } from "lucide-react"
 import type { Condo, ExpenseRecord, IncomeRecord } from "@/lib/supabase"
 import { formatShortDateTH } from "@/lib/date-utils"
 import type { RecordType } from "../constants"
+import { formatBaht } from "@/lib/utils"
 
 type FinancialRecord = IncomeRecord | ExpenseRecord
 
@@ -44,7 +47,7 @@ export function buildRecordColumns({
       key: "amount",
       header: "จำนวนเงิน",
       render: (record: FinancialRecord) => (
-        <span className={`${amountClass} font-medium`}>฿{record.amount.toLocaleString()}</span>
+        <span className={`${amountClass} font-medium`}>{formatBaht(record.amount)}</span>
       ),
     },
     { key: "category", header: "หมวดหมู่" },
@@ -58,19 +61,19 @@ export function buildRecordColumns({
       header: "การดำเนินการ",
       render: (record: FinancialRecord) => (
         <div className="flex space-x-2">
-          <button onClick={() => onEdit(record, type)} className="text-info hover:text-info" title="แก้ไข">
+          <Button variant="ghost" size="icon-sm" aria-label="แก้ไข" type="button" onClick={() => onEdit(record, type)} className="text-info hover:text-info" title="แก้ไข">
             <Edit className="h-4 w-4" />
-          </button>
-          <button onClick={() => onAttach(record, type)} className="text-success hover:text-success" title="แนบไฟล์">
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="แนบไฟล์" type="button" onClick={() => onAttach(record, type)} className="text-success hover:text-success" title="แนบไฟล์">
             <FileText className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => onDelete(record.id, type, record.type)}
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="ลบ"
+            type="button" onClick={() => onDelete(record.id, type, record.type)}
             className="text-destructive hover:text-destructive"
             title="ลบ"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       ),
     },

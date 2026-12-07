@@ -117,16 +117,17 @@ export function ProfileSettingsModal({ isOpen, onClose, currentUser, onUpdateSuc
     </div>
     <label
       htmlFor="profile-picture-upload"
-      className="absolute -bottom-0.5 -right-0.5 bg-primary p-1 rounded-full cursor-pointer hover:bg-primary/90 transition-colors"
+      className="absolute -bottom-0.5 -right-0.5 action action-icon bg-primary text-primary-foreground rounded-full cursor-pointer hover:bg-primary/90 focus-within:ring-2 focus-within:ring-ring"
       title="เปลี่ยนรูปโปรไฟล์"
     >
-      <ImageIcon className="h-4 w-4 text-foreground" />
+      <ImageIcon aria-hidden="true" className="h-4 w-4" />
+      <span className="sr-only">เปลี่ยนรูปโปรไฟล์</span>
       <input
         id="profile-picture-upload"
         type="file"
         accept="image/*"
         onChange={handleFileChange}
-        className="hidden"
+        className="sr-only"
       />
     </label>
   </div>
@@ -144,7 +145,7 @@ export function ProfileSettingsModal({ isOpen, onClose, currentUser, onUpdateSuc
             type="text"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="control w-full"
             required
           />
         </div>
@@ -164,7 +165,7 @@ export function ProfileSettingsModal({ isOpen, onClose, currentUser, onUpdateSuc
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              className="control w-full"
             />
           </div>
           <div>
@@ -176,16 +177,16 @@ export function ProfileSettingsModal({ isOpen, onClose, currentUser, onUpdateSuc
               type="password"
               value={confirmNewPassword}
               onChange={(e) => setConfirmNewPassword(e.target.value)}
-              className="w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              className="control w-full"
             />
           </div>
         </div>
 
         <div className="flex justify-end space-x-3 pt-4">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={loading}>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={loading} aria-busy={loading}>
             ยกเลิก
           </Button>
-          <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={loading}>
+          <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={loading} aria-busy={loading}>
             {loading ? "กำลังบันทึก..." : "บันทึก"}
           </Button>
         </div>

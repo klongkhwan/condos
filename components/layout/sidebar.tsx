@@ -1,6 +1,7 @@
 "use client"
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import * as Dialog from "@radix-ui/react-dialog"
 import { usePathname, useRouter } from "next/navigation"
 import {
   Bell,
@@ -14,15 +15,12 @@ import {
   Loader2,
   LogOut,
   Menu,
-  Moon,
   Settings,
-  Sun,
   TrendingUp,
   Users,
   Wallet,
   X,
 } from "lucide-react"
-import { useTheme } from "next-themes"
 import { useAuth } from "@/lib/auth-context"
 import { cn } from "@/lib/utils"
 
@@ -44,38 +42,13 @@ const navigation = [
   { name: "การแจ้งเตือน", href: "/notifications", icon: Bell },
 ]
 
-function ThemeToggle({ collapsed }: { collapsed: boolean }) {
-  const { resolvedTheme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => setMounted(true), [])
-
-  const isDark = resolvedTheme === "dark"
-  const Icon = !mounted ? Moon : isDark ? Sun : Moon
-  const label = !mounted ? "สลับธีม" : isDark ? "โหมดสว่าง" : "โหมดมืด"
-
-  return (
-    <button
-      type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={label}
-      title={label}
-      className={cn(
-        "flex w-full items-center rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-        collapsed && "md:justify-center",
-      )}
-    >
-      <Icon className={cn("h-4 w-4 shrink-0", !collapsed && "mr-2")} />
-      {!collapsed && <span className="whitespace-nowrap text-xs">{label}</span>}
-    </button>
-  )
-}
-
 export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClose }: SidebarProps) {
   const pathname = usePathname()
   const { user, logout } = useAuth()
   const router = useRouter()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const menuReturnFocus = useRef<HTMLElement | null>(null)
   const [isCollapsed, setIsCollapsed] = useState(() => {
     if (typeof window !== "undefined") {
       return localStorage.getItem("sidebarCollapsed") === "true"
@@ -95,12 +68,14 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
 
   const handleLogout = async () => {
     setIsLoggingOut(true)
+    setLogoutError(null)
     try {
       await logout()
       router.push("/login")
     } catch (error) {
       console.error("Logout error:", error)
       setIsLoggingOut(false)
+      setLogoutError("ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง")
     }
   }
 
@@ -109,13 +84,13 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
   const CollapseIcon = isCollapsed ? ChevronsRight : ChevronsLeft
 
   const sidebarContent = (
-    <div className="relative flex h-full w-72 flex-col border-r border-border bg-card transition-all duration-300 md:w-auto">
+    <div className="relative flex h-full w-full flex-col border-r border-border bg-card transition-all duration-panel md:w-auto">
       <button
         type="button"
         onClick={() => setIsCollapsed(!isCollapsed)}
         aria-expanded={!isCollapsed}
         aria-label={isCollapsed ? "ขยายเมนู" : "ยุบเมนู"}
-        className="absolute -right-3 top-7 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-border bg-surface-raised text-muted-foreground shadow-raised transition-colors hover:border-primary hover:text-primary md:flex"
+        className="absolute -right-3 top-7 z-navigation hidden min-h-icon-control min-w-icon-control items-center justify-center rounded-full border border-border bg-surface-raised text-muted-foreground shadow-raised transition-colors hover:border-primary hover:text-primary md:flex"
       >
         <CollapseIcon className="h-3.5 w-3.5" />
       </button>
@@ -124,8 +99,9 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
         <button
           type="button"
           onClick={onMobileClose}
+          data-modal-close
           aria-label="ปิดเมนู"
-          className="absolute right-3 top-4 z-20 rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:hidden"
+          className="absolute right-3 top-3 z-navigation flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:hidden"
         >
           <X className="h-5 w-5" />
         </button>
@@ -156,7 +132,7 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
               title={collapsed ? item.name : undefined}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "group relative flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                "group relative flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -174,6 +150,7 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
       </nav>
 
       <div className="mt-auto shrink-0 space-y-1 border-t border-border p-2.5">
+        {logoutError && <p role="alert" className="px-2 text-sm text-foreground">{logoutError}</p>}
         <button
           type="button"
           onClick={() => {
@@ -181,13 +158,14 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
             onMobileClose?.()
           }}
           title="ตั้งค่าโปรไฟล์"
+          aria-label="ตั้งค่าโปรไฟล์"
           className={cn(
-            "group flex w-full items-center rounded-lg p-2 transition-colors hover:bg-accent",
+            "group action action-ghost w-full justify-start items-center p-2 transition-colors hover:bg-accent",
             collapsed && "md:justify-center",
           )}
         >
           <span className="relative shrink-0">
-            <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary/20 text-sm font-medium text-primary">
+            <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary-muted text-sm font-medium text-primary">
               {user?.profile_picture_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -212,19 +190,18 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
                 </span>
                 <span className="block truncate text-xs leading-tight text-muted-foreground">{user?.email}</span>
               </span>
-              <Settings className="ml-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 group-hover:rotate-90" />
+              <Settings className="ml-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-panel group-hover:rotate-90" />
             </>
           )}
         </button>
-
-        <ThemeToggle collapsed={collapsed} />
 
         <button
           type="button"
           onClick={handleLogout}
           disabled={isLoggingOut}
+          aria-label="ออกจากระบบ"
           className={cn(
-            "flex w-full items-center rounded-lg px-3 py-2 text-sm transition-colors",
+            "action action-ghost w-full justify-start items-center px-3 py-2 text-sm transition-colors",
             isLoggingOut
               ? "cursor-not-allowed text-muted-foreground"
               : "text-muted-foreground hover:bg-destructive-muted hover:text-destructive",
@@ -246,18 +223,23 @@ export function Sidebar({ onOpenProfileModal, isMobileOpen = false, onMobileClos
 
   return (
     <>
-      <div className={cn("hidden h-full transition-all duration-300 md:flex", isCollapsed ? "w-20" : "w-64")}>
+      <div className={cn("hidden h-full transition-all duration-panel md:flex", isCollapsed ? "w-20" : "w-64")}>
         {sidebarContent}
       </div>
 
-      {isMobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-background/70 backdrop-blur-sm" onClick={onMobileClose} />
-          <div className="absolute left-0 top-0 h-full w-72 animate-in slide-in-from-left duration-300">
-            {sidebarContent}
-          </div>
-        </div>
-      )}
+      <Dialog.Root open={isMobileOpen} onOpenChange={open => { if (!open) onMobileClose?.() }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-dialog bg-overlay/70 backdrop-blur-sm md:hidden" />
+          <Dialog.Content aria-describedby={undefined}
+            onOpenAutoFocus={() => { menuReturnFocus.current = document.activeElement as HTMLElement | null }}
+            onCloseAutoFocus={event => { event.preventDefault(); if (menuReturnFocus.current?.isConnected) menuReturnFocus.current.focus() }}
+            className="fixed inset-y-0 left-0 z-dialog flex h-dvh w-[min(18rem,calc(100vw-2rem))] flex-col outline-none md:hidden">
+            <Dialog.Title className="sr-only">เมนูหลัก</Dialog.Title>
+            <div data-notification-host className="shrink-0 px-3 pt-3 [&:empty]:hidden" />
+            <div className="min-h-0 flex-1">{sidebarContent}</div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   )
 }
@@ -275,7 +257,8 @@ export function MobileHeader({ onMenuClick }: { onMenuClick: () => void }) {
         type="button"
         onClick={onMenuClick}
         aria-label="เปิดเมนู"
-        className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        aria-haspopup="dialog"
+        className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <Menu className="h-5 w-5" />
       </button>

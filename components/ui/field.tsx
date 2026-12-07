@@ -11,16 +11,14 @@ import { cn } from "@/lib/utils"
  */
 export function fieldClass(hasError?: boolean, extra?: string) {
   return cn(
-    "w-full rounded-md border bg-muted px-3 py-2 text-sm text-foreground transition-colors",
-    "placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-offset-0",
-    hasError
-      ? "border-destructive focus:ring-destructive"
-      : "border-input hover:border-border-strong focus:border-ring focus:ring-ring",
+    "control w-full",
+    hasError && "border-destructive focus-visible:ring-destructive",
     extra,
   )
 }
 
 interface FieldProps {
+  id?: string
   label: string
   children: (props: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => React.ReactNode
   required?: boolean
@@ -36,8 +34,9 @@ interface FieldProps {
  *   {(props) => <input {...props} className={fieldClass(!!errors.name)} />}
  * </Field>
  */
-export function Field({ label, children, required, error, hint, className }: FieldProps) {
-  const id = useId()
+export function Field({ id: providedId, label, children, required, error, hint, className }: FieldProps) {
+  const generatedId = useId()
+  const id = providedId ?? generatedId
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   const describedBy = error ? errorId : hint ? hintId : undefined
@@ -75,6 +74,7 @@ type TextFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "classNa
 }
 
 export function TextField({
+  id,
   label,
   error,
   hint,
@@ -84,8 +84,8 @@ export function TextField({
   ...inputProps
 }: TextFieldProps) {
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={wrapperClassName}>
-      {(props) => <input {...props} {...inputProps} className={fieldClass(!!error, inputClassName)} />}
+    <Field id={id} label={label} error={error} hint={hint} required={required} className={wrapperClassName}>
+      {(props) => <input {...props} {...inputProps} required={required} className={fieldClass(!!error, inputClassName)} />}
     </Field>
   )
 }
@@ -99,6 +99,7 @@ type SelectFieldProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "cla
 }
 
 export function SelectField({
+  id,
   label,
   error,
   hint,
@@ -108,9 +109,9 @@ export function SelectField({
   ...selectProps
 }: SelectFieldProps) {
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={wrapperClassName}>
+    <Field id={id} label={label} error={error} hint={hint} required={required} className={wrapperClassName}>
       {(props) => (
-        <select {...props} {...selectProps} className={fieldClass(!!error)}>
+        <select {...props} {...selectProps} required={required} className={fieldClass(!!error)}>
           {children}
         </select>
       )}
@@ -127,6 +128,7 @@ type TextAreaFieldProps = Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>
 }
 
 export function TextAreaField({
+  id,
   label,
   error,
   hint,
@@ -135,8 +137,8 @@ export function TextAreaField({
   ...textareaProps
 }: TextAreaFieldProps) {
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={wrapperClassName}>
-      {(props) => <textarea {...props} {...textareaProps} className={fieldClass(!!error, "resize-none")} />}
+    <Field id={id} label={label} error={error} hint={hint} required={required} className={wrapperClassName}>
+      {(props) => <textarea {...props} {...textareaProps} required={required} className={fieldClass(!!error, "control-area resize-none")} />}
     </Field>
   )
 }

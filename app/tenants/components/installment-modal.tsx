@@ -1,5 +1,7 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import { useMemo } from "react"
 import { Modal } from "@/components/ui/modal"
 import type { Tenant } from "@/lib/supabase"
@@ -53,12 +55,12 @@ export function InstallmentModal({ tenant, onClose }: { tenant: Tenant | null; o
         </div>
 
         <div className="flex justify-end pt-4 border-t border-border">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-muted hover:bg-accent text-foreground rounded-lg transition-colors"
+          <Button variant="ghost"
+            type="button" onClick={onClose}
+            className="bg-muted hover:bg-accent text-foreground"
           >
             ปิด
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

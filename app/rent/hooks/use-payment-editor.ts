@@ -68,7 +68,7 @@ export function usePaymentEditor({
   const validate = () => {
     const errors: FormErrors = {}
     if (!formData.tenant_id) errors.tenant_id = "กรุณาเลือกผู้เช่า"
-    if (!formData.amount) errors.amount = "กรุณากรอกจำนวนเงิน"
+    if (!Number.isFinite(Number(formData.amount)) || Number(formData.amount) <= 0) errors.amount = "จำนวนเงินต้องมากกว่า 0"
     if (!formData.due_date) errors.due_date = "กรุณาเลือกวันครบกำหนด"
     if (formData.status === "paid" && !formData.paid_date) errors.paid_date = "กรุณาเลือกวันที่ชำระ"
 
@@ -77,6 +77,7 @@ export function usePaymentEditor({
   }
 
   const close = () => {
+    if (isSaving || docs.isUploading) return
     setIsOpen(false)
     setSelectedPayment(null)
     setFormErrors({})
@@ -108,6 +109,7 @@ export function usePaymentEditor({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (isSaving) return
     if (!validate()) return
 
     setIsSaving(true)
@@ -115,7 +117,7 @@ export function usePaymentEditor({
       tenant_id: formData.tenant_id,
       amount: Number.parseFloat(formData.amount),
       due_date: formData.due_date,
-      paid_date: formData.paid_date || undefined,
+      paid_date: formData.status === "paid" ? formData.paid_date : null,
       status: formData.status,
       notes: formData.notes || undefined,
     }
@@ -133,6 +135,10 @@ export function usePaymentEditor({
       }
 
       const savedPaymentId = selectedPayment ? selectedPayment.id : result.data?.id
+      if (!savedPaymentId) throw new Error("ไม่พบรหัสรายการที่บันทึก กรุณาโหลดรายการใหม่ก่อนลองอีกครั้ง")
+      // Retain the saved id even if a later upload fails. Retrying the form
+      // must update this record instead of inserting another rent payment.
+      setSelectedPayment({ ...paymentData, id: savedPaymentId, created_at: result.data?.created_at || "" } as RentPayment)
       onSaved()
 
       if (fileCount > 0 && savedPaymentId) {
@@ -141,9 +147,8 @@ export function usePaymentEditor({
           () => ({ condoId, paymentId: savedPaymentId, tenantId: formData.tenant_id }),
           { documentType: "payment_receipt", silent: true },
         )
-        if (uploaded) {
-          notify({ message: `บันทึกข้อมูลและ ${fileCount} ไฟล์สำเร็จ`, type: "success" })
-        }
+        if (!uploaded) return
+        notify({ message: `บันทึกข้อมูลและ ${fileCount} ไฟล์สำเร็จ`, type: "success" })
       } else {
         notify({ message: "บันทึกสำเร็จ", type: "success" })
       }

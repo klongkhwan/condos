@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import { useState } from "react";
 import {
   History,
@@ -16,8 +18,10 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 
 import { DataTable } from "@/components/ui/data-table";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Modal } from "@/components/ui/modal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DocumentPreview } from "@/components/ui/document-preview";
@@ -32,13 +36,14 @@ import {
 
 import { useAuth } from "@/lib/auth-context";
 import type { TenantHistory } from "@/lib/supabase";
+import { formatBaht } from "@/lib/utils"
 
 export default function TenantHistoryPage() {
   const { user } = useAuth();
   const { condos } = useCondos(user?.id);
   const { tenantHistory, loading, error, refresh } = useTenantHistory(user?.id);
   const { payments } = useRentPayments(user?.id); // Fetch all payments
-  
+
   const [selectedHistory, setSelectedHistory] = useState<TenantHistory | null>(
     null
   );
@@ -63,7 +68,7 @@ export default function TenantHistoryPage() {
 
   // Find the original tenant ID when history is selected
   // Find the original tenant ID when history is selected
-  
+
   const DOCUMENT_TYPES = [
     { value: "contract", label: "สัญญาเช่า" },
     { value: "id_card", label: "สำเนาบัตรประชาชน" },
@@ -72,14 +77,14 @@ export default function TenantHistoryPage() {
   ];
 
   // Calculate stats
-  const tenantPayments = matchedTenantId 
+  const tenantPayments = matchedTenantId
     ? payments
         .filter(p => p.tenant_id === matchedTenantId)
         .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())
     : [];
-  
+
   const paidPayments = tenantPayments.filter(p => p.status === 'paid');
-  
+
   const totalRentPaid = paidPayments.reduce((sum, p) => sum + p.amount, 0);
 
   const filteredDocuments = documents?.filter(doc => !doc.payment_id) || [];
@@ -101,16 +106,16 @@ export default function TenantHistoryPage() {
     }
   };
 
-  const getEndReasonColor = (reason?: string) => {
+  const getEndReasonTone = (reason?: string) => {
     switch (reason) {
       case "expired":
-        return "bg-info-muted text-info";
+        return "info" as const;
       case "early_termination":
-        return "bg-destructive-muted text-destructive";
+        return "danger" as const;
       case "changed_tenant":
-        return "bg-warning-muted text-warning";
+        return "warning" as const;
       default:
-        return "bg-card text-foreground";
+        return "neutral" as const;
     }
   };
 
@@ -159,38 +164,36 @@ export default function TenantHistoryPage() {
       key: "monthly_rent",
       header: "ค่าเช่า/เดือน",
       render: (history: TenantHistory) =>
-        `฿${history.monthly_rent.toLocaleString()}`,
+        `${formatBaht(history.monthly_rent)}`,
     },
     {
       key: "end_reason",
       header: "สาเหตุสิ้นสุด",
       render: (history: TenantHistory) => (
-        <span
-          className={`px-2 py-1 rounded-full text-xs font-medium ${getEndReasonColor(
-            history.end_reason
-          )}`}
-        >
+        <StatusBadge tone={getEndReasonTone(history.end_reason)}>
           {getEndReasonText(history.end_reason)}
-        </span>
+        </StatusBadge>
       ),
     },
     {
       key: "actions",
       header: "การดำเนินการ",
       render: (history: TenantHistory) => (
-        <button
-          onClick={() => {
+        <Button variant="info"
+          type="button" onClick={() => {
             setSelectedHistory(history);
             setIsModalOpen(true);
           }}
-          className="flex items-center px-3 py-1 bg-info hover:bg-info/90 text-info-foreground text-xs rounded transition-colors"
+          className="flex items-center"
         >
           <FileText className="h-3 w-3 mr-1" />
           ดูรายละเอียด
-        </button>
+        </Button>
       ),
     },
   ];
+
+  if (error) return <MainLayout><QueryError onRetry={refresh} /></MainLayout>
 
   return (
     <MainLayout>
@@ -202,7 +205,7 @@ export default function TenantHistoryPage() {
         />
 
         {/* Filter */}
-        <div className="bg-card rounded-lg border border-border p-3 sm:p-4">
+        <div className="surface-card surface-padding">
           <div className="flex flex-wrap items-center gap-2 sm:gap-4">
             <label className="text-xs sm:text-sm font-medium text-foreground" htmlFor="tenant-history-f1">
               กรองตามห้อง:
@@ -210,7 +213,7 @@ export default function TenantHistoryPage() {
             <select id="tenant-history-f1"
               value={selectedCondo}
               onChange={(e) => setSelectedCondo(e.target.value)}
-              className="px-2 py-1.5 sm:px-3 sm:py-2 bg-muted border border-input rounded-md text-foreground text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring max-w-[150px] sm:max-w-none"
+              className="control sm:px-3 sm:py-2 max-w-[150px] sm:max-w-none"
             >
               <option value="">ทุกห้อง</option>
               {condos?.map((condo) => (
@@ -251,13 +254,9 @@ export default function TenantHistoryPage() {
                 <div>
                    <div className="flex items-center gap-2 mb-1">
                     <h2 className="text-xl font-bold text-foreground">{selectedHistory.full_name}</h2>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${getEndReasonColor(
-                        selectedHistory.end_reason
-                      )}`}
-                    >
+                    <StatusBadge tone={getEndReasonTone(selectedHistory.end_reason)}>
                       {getEndReasonText(selectedHistory.end_reason)}
-                    </span>
+                    </StatusBadge>
                    </div>
                   <div className="flex items-center text-muted-foreground text-sm">
                     {(() => {
@@ -270,19 +269,19 @@ export default function TenantHistoryPage() {
 
               <Tabs defaultValue="general" className="w-full">
                 <TabsList className="grid w-full grid-cols-3 bg-card p-1 border border-input rounded-lg">
-                  <TabsTrigger 
+                  <TabsTrigger
                     value="general"
                     className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
                     ข้อมูลทั่วไป
                   </TabsTrigger>
-                  <TabsTrigger 
+                  <TabsTrigger
                     value="documents"
                     className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
                     เอกสาร ({filteredDocuments.length})
                   </TabsTrigger>
-                  <TabsTrigger 
+                  <TabsTrigger
                     value="financials"
                     className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                   >
@@ -358,12 +357,12 @@ export default function TenantHistoryPage() {
                         </div>
                         <div className="flex justify-between items-center text-sm">
                           <span className="text-muted-foreground">ค่าเช่า/เดือน</span>
-                          <span className="text-foreground font-medium bg-success-muted/20 text-success px-2 py-1 rounded">฿{selectedHistory.monthly_rent.toLocaleString()}</span>
+                          <span className="text-foreground font-medium bg-success-muted/20 text-success px-2 py-1 rounded">{formatBaht(selectedHistory.monthly_rent)}</span>
                         </div>
                         {selectedHistory.deposit && (
                         <div className="flex justify-between items-center text-sm">
                           <span className="text-muted-foreground">เงินประกัน</span>
-                          <span className="text-foreground font-medium">฿{selectedHistory.deposit.toLocaleString()}</span>
+                          <span className="text-foreground font-medium">{formatBaht(selectedHistory.deposit)}</span>
                         </div>
                         )}
                       </div>
@@ -404,7 +403,7 @@ export default function TenantHistoryPage() {
                            <div className="flex flex-col">
                              <span className="text-sm text-success font-medium leading-none mb-1">รวมค่าเช่าที่จ่ายแล้ว</span>
                              <div className="flex items-baseline gap-2 leading-none">
-                                <span className="text-lg font-bold text-foreground">฿{totalRentPaid.toLocaleString()}</span>
+                                <span className="text-lg font-bold text-foreground">{formatBaht(totalRentPaid)}</span>
                                 <span className="text-[10px] text-muted-foreground">({paidPayments.length} งวด)</span>
                              </div>
                            </div>
@@ -448,11 +447,11 @@ export default function TenantHistoryPage() {
                                                 {payment.paid_date ? new Date(payment.paid_date).toLocaleDateString("th-TH") : "-"}
                                              </td>
                                              <td className="px-4 py-3 text-right font-medium text-foreground">
-                                                ฿{payment.amount.toLocaleString()}
+                                                {formatBaht(payment.amount)}
                                              </td>
                                              <td className="px-4 py-3 text-center">
                                                 <span className={`px-2 py-0.5 rounded-full text-[10px] ${
-                                                   payment.status === 'paid' ? 'bg-success-muted/50 text-success' : 
+                                                   payment.status === 'paid' ? 'bg-success-muted/50 text-success' :
                                                    payment.status === 'overdue' ? 'bg-destructive-muted/50 text-destructive' : 'bg-warning-muted/50 text-warning'
                                                 }`}>
                                                    {payment.status === 'paid' ? 'จ่ายแล้ว' : payment.status === 'overdue' ? 'ค้างชำระ' : 'รอชำระ'}
@@ -460,17 +459,17 @@ export default function TenantHistoryPage() {
                                              </td>
                                              <td className="px-4 py-3 text-center">
                                                 {slip && slip.file_url ? (
-                                                   <button 
-                                                      onClick={() => setPreviewImage({
+                                                   <Button variant="ghost" size="icon-sm" aria-label="ดูสลิป"
+                                                      type="button" onClick={() => setPreviewImage({
                                                         url: slip.file_url || "",
                                                         name: slip.name,
                                                         type: "สลิปโอนเงิน"
                                                       })}
-                                                      className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-info-muted text-info hover:bg-info/90 hover:text-foreground transition-colors"
+                                                      className="inline-flex items-center justify-center w-6 h-6 bg-info-muted text-info hover:bg-info/90 hover:text-foreground"
                                                       title="ดูสลิป"
                                                    >
                                                       <Eye className="w-3 h-3" />
-                                                   </button>
+                                                   </Button>
                                                 ) : (
                                                    <span className="text-muted-foreground text-[10px]">-</span>
                                                 )}
@@ -499,15 +498,15 @@ export default function TenantHistoryPage() {
               </Tabs>
 
               <div className="flex justify-end pt-2">
-                <button
-                  onClick={() => {
+                <Button variant="ghost"
+                  type="button" onClick={() => {
                     setIsModalOpen(false);
                     setSelectedHistory(null);
                   }}
-                  className="px-6 py-2 bg-muted hover:bg-accent text-foreground text-sm rounded-lg transition-colors font-medium"
+                  className="px-6 bg-muted hover:bg-accent text-foreground"
                 >
                   ปิด
-                </button>
+                </Button>
               </div>
             </div>
           )}

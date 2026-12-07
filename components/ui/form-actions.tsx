@@ -1,5 +1,7 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import { Loader2 } from "lucide-react"
 
 /**
@@ -25,20 +27,20 @@ export function FormActions({
   cancelLabel?: string
 }) {
   return (
-    <div className="flex justify-end space-x-3 pt-4">
-      <button
+    <div className="flex flex-wrap justify-end gap-3 pt-4">
+      <Button variant="outline"
         type="button"
         onClick={onCancel}
-        disabled={isSubmitting}
-        className="px-4 py-2 border border-destructive text-destructive rounded-lg hover:bg-destructive/90 hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        disabled={isSubmitting} aria-busy={isSubmitting}
       >
         {cancelLabel}
-      </button>
-      <button
+      </Button>
+      <Button variant="default"
         type={onSubmit ? "button" : "submit"}
         onClick={onSubmit}
         disabled={isSubmitting || disabled}
-        className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+        aria-busy={isSubmitting}
+        className="flex items-center"
       >
         {isSubmitting ? (
           <>
@@ -48,7 +50,7 @@ export function FormActions({
         ) : (
           submitLabel
         )}
-      </button>
+      </Button>
     </div>
   )
 }

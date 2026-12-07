@@ -1,6 +1,6 @@
 "use server";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createAuthenticatedSupabaseClient as createSupabaseServerClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 
 export type ActionResult = {
@@ -215,5 +215,34 @@ export async function getAvailablePersonalFinanceYearsAction(
   } catch (error: any) {
     console.error("Error fetching available years:", error);
     return { success: false, message: error.message || "Failed to fetch available years" };
+  }
+}
+
+export async function searchPersonalFinancesAction(
+  query: string,
+  userId: string
+): Promise<{ success: boolean; data?: any[]; message?: string }> {
+  try {
+    const trimmed = query.trim();
+    if (!trimmed) return { success: true, data: [] };
+
+    // Escape LIKE wildcards so the text is matched literally
+    const escaped = trimmed.replace(/[\%_]/g, (c) => `\${c}`);
+
+    const supabaseServer = await createSupabaseServerClient();
+    const { data: records, error } = await supabaseServer
+      .from("personal_finances")
+      .select("id, type, amount, date, description")
+      .eq("user_id", userId)
+      .ilike("description", `%${escaped}%`)
+      .order("date", { ascending: false })
+      .limit(1000);
+
+    if (error) throw error;
+
+    return { success: true, data: records ?? [] };
+  } catch (error: any) {
+    console.error("Error searching personal finance records:", error);
+    return { success: false, message: error.message || "Failed to search records" };
   }
 }

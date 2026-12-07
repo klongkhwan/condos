@@ -8,15 +8,18 @@ import { checkAndGenerateNotifications } from "@/lib/notifications";
  * GET /api/notifications/check
  * 
  * Headers:
- *   Authorization: Bearer <CRON_SECRET> (optional, for security)
+ *   Authorization: Bearer <CRON_SECRET> (required)
  */
 export async function GET(request: NextRequest) {
   try {
-    // Optional: Verify cron secret for security
+    // This route can send emails and write summaries using the admin client.
     const authHeader = request.headers.get("authorization");
     const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret) {
+      return NextResponse.json({ success: false, error: "Notification cron is not configured" }, { status: 503 });
+    }
     
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    if (authHeader !== `Bearer ${cronSecret}`) {
       console.log("[Cron] Unauthorized request");
       return NextResponse.json(
         { success: false, error: "Unauthorized" },

@@ -66,7 +66,7 @@ interface DatePickerProps {
 
 export function DatePicker({
   label,
-  id = "date",
+  id: providedId,
   value,
   onChange,
   placeholder = "เลือกวันที่",
@@ -75,6 +75,8 @@ export function DatePicker({
   error,
   required = false,
 }: DatePickerProps) {
+  const generatedId = React.useId()
+  const id = providedId ?? generatedId
   const [open, setOpen] = React.useState(false)
   const [internalDate, setInternalDate] = React.useState<Date | undefined>(value)
   const [month, setMonth] = React.useState<Date | undefined>(value || new Date())
@@ -110,8 +112,10 @@ export function DatePicker({
             id={id}
             type="button"
             disabled={disabled}
+            aria-invalid={!!error}
+            aria-describedby={error ? `${id}-error` : undefined}
             className={cn(
-              "w-full justify-between font-normal bg-muted border-input text-foreground hover:bg-accent hover:text-foreground h-10 px-3 py-2",
+              "control w-full justify-between bg-muted text-left text-base font-normal text-foreground hover:bg-accent md:text-sm",
               !internalDate && "text-muted-foreground",
               error && "border-destructive"
             )}
@@ -120,7 +124,7 @@ export function DatePicker({
             <ChevronDownIcon className="h-4 w-4 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto overflow-hidden p-0 bg-card border-border" align="start">
+        <PopoverContent className="scrollbar-slim max-h-[var(--radix-popover-content-available-height)] w-[calc(7*var(--control-compact)_+_0.5rem)] max-w-[calc(100vw-0.25rem)] overflow-y-auto border-0 p-0 bg-card ring-1 ring-border md:w-[calc(7*var(--control-compact)_+_2rem)]" align="start" collisionPadding={2}>
           <Calendar
             mode="single"
             selected={internalDate}
@@ -132,7 +136,7 @@ export function DatePicker({
         </PopoverContent>
       </Popover>
       {error && (
-        <div className="flex items-center mt-1 text-destructive text-xs">
+        <div id={`${id}-error`} className="flex items-center mt-1 text-destructive text-xs">
           <AlertCircle className="w-3 h-3 mr-1" />
           {error}
         </div>

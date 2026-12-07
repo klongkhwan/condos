@@ -28,12 +28,6 @@ export const PAYMENT_STATUS_OPTIONS: { value: PaymentStatus; label: string }[] =
   { value: "overdue", label: "เกินกำหนด" },
 ]
 
-export const PAYMENT_STATUS_STYLE: Record<PaymentStatus, string> = {
-  paid: "bg-success-muted text-success",
-  overdue: "bg-destructive-muted text-destructive",
-  unpaid: "bg-warning-muted text-warning",
-}
-
 export type PaymentStatusFilter = "all" | PaymentStatus
 
 /** จำนวนวันก่อนครบกำหนดที่ถือว่า "ใกล้ครบกำหนด" */

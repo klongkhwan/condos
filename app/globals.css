@@ -4,61 +4,6 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --surface: 0 0% 100%;
-    --surface-raised: 210 20% 99%;
-    --foreground: 222 22% 11%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222 22% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 22% 11%;
-
-    --primary: 160 84% 33%;
-    --primary-foreground: 0 0% 100%;
-    --primary-muted: 160 60% 94%;
-
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 22% 11%;
-
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 42%;
-
-    --accent: 220 14% 94%;
-    --accent-foreground: 222 22% 11%;
-
-    --success: 160 84% 33%;
-    --success-foreground: 0 0% 100%;
-    --success-muted: 160 60% 94%;
-
-    --warning: 35 92% 42%;
-    --warning-foreground: 0 0% 100%;
-    --warning-muted: 40 96% 93%;
-
-    --destructive: 0 72% 48%;
-    --destructive-foreground: 0 0% 100%;
-    --destructive-muted: 0 86% 96%;
-
-    --info: 213 84% 48%;
-    --info-foreground: 0 0% 100%;
-    --info-muted: 213 92% 95%;
-
-    --border: 220 13% 90%;
-    --border-strong: 220 13% 82%;
-    --input: 220 13% 88%;
-    --ring: 160 84% 33%;
-
-    --chart-1: 213 74% 50%;
-    --chart-2: 160 74% 38%;
-    --chart-3: 16 82% 56%;
-    --chart-4: 41 92% 48%;
-    --chart-5: 265 60% 58%;
-    --chart-grid: 220 13% 90%;
-
-    --radius: 0.625rem;
-  }
-
-  .dark {
     --background: 224 18% 7%;
     --surface: 222 16% 10%;
     --surface-raised: 222 15% 13%;
@@ -70,7 +15,7 @@
     --popover-foreground: 210 20% 98%;
 
     --primary: 158 64% 42%;
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 160 40% 8%;
     --primary-muted: 160 52% 14%;
 
     --secondary: 222 15% 15%;
@@ -83,25 +28,50 @@
     --accent-foreground: 210 20% 98%;
 
     --success: 158 64% 42%;
-    --success-foreground: 0 0% 100%;
+    --success-foreground: 160 40% 8%;
     --success-muted: 160 52% 14%;
 
     --warning: 38 92% 52%;
     --warning-foreground: 30 40% 10%;
     --warning-muted: 36 60% 15%;
 
-    --destructive: 0 72% 58%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 72% 66%;
+    --destructive-foreground: 0 40% 8%;
     --destructive-muted: 0 50% 17%;
 
-    --info: 213 84% 60%;
-    --info-foreground: 0 0% 100%;
+    --info: 213 84% 64%;
+    --info-foreground: 213 40% 8%;
     --info-muted: 213 50% 18%;
 
     --border: 222 14% 18%;
     --border-strong: 222 13% 26%;
-    --input: 222 14% 20%;
+    --input: 218 12% 47%;
     --ring: 158 64% 42%;
+
+    --overlay: 224 18% 7%;
+    --media: 224 18% 7%;
+    --media-foreground: 210 20% 98%;
+    --media-muted: 218 12% 75%;
+    --shadow-card: 0 1px 3px hsl(0 0% 0% / 0.24);
+    --shadow-raised: 0 4px 16px -4px hsl(0 0% 0% / 0.4);
+    --shadow-overlay: 0 16px 48px -12px hsl(0 0% 0% / 0.6);
+    /* tooltip กราฟ — พื้นทึบ แยกจากการ์ดชัดเจน */
+    --tooltip: 222 15% 19%;
+    --tooltip-border: 222 13% 32%;
+
+    --control-height: 2.5rem;
+    --control-compact: 2.25rem;
+    --control-icon: 2rem;
+    --motion-control: 150ms;
+    --motion-enter: 240ms;
+    --motion-panel: 300ms;
+    --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+    --layer-navigation: 20;
+    --layer-dialog: 50;
+    --layer-floating: 60;
+    --layer-notification: 100;
+    --sidebar-border: var(--border);
+    --sidebar-accent: var(--accent);
 
     --chart-1: 213 84% 62%;
     --chart-2: 158 64% 46%;
@@ -109,6 +79,16 @@
     --chart-4: 41 94% 58%;
     --chart-5: 265 72% 68%;
     --chart-grid: 222 14% 18%;
+
+    --radius: 0.625rem;
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --control-height: 2.75rem;
+    --control-compact: 2.75rem;
+    --control-icon: 2.75rem;
   }
 }
 
@@ -119,6 +99,7 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
+    color-scheme: dark;
   }
 
   body {
@@ -132,6 +113,49 @@
 
   ::selection {
     background-color: hsl(var(--primary) / 0.28);
+  }
+}
+
+@layer components {
+  .control {
+    @apply min-w-0 rounded-md border border-input bg-muted px-3 py-2 text-base leading-normal text-foreground transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 md:text-sm;
+    min-height: var(--control-height);
+    transition-duration: var(--motion-control);
+  }
+  .control[aria-invalid="true"] {
+    @apply border-destructive focus-visible:ring-destructive;
+  }
+  .control:disabled { @apply hover:border-input; }
+  .control-area { min-height: 5rem; }
+  .action {
+    @apply inline-flex min-w-0 items-center justify-center gap-2 rounded-md px-4 py-2 text-center text-sm font-medium leading-normal transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50;
+    min-height: var(--control-height);
+    transition-duration: var(--motion-control);
+  }
+  .action-primary { @apply bg-primary text-primary-foreground hover:bg-primary/90; }
+  .action-destructive { @apply bg-destructive text-destructive-foreground hover:bg-destructive/90; }
+  .action-info { @apply bg-info text-info-foreground hover:bg-info/90; }
+  .action-warning { @apply bg-warning text-warning-foreground hover:bg-warning/90; }
+  .action-outline { @apply border border-input bg-card text-foreground hover:bg-accent; }
+  .action-ghost { @apply text-muted-foreground hover:bg-accent hover:text-foreground; }
+  .action-icon {
+    @apply shrink-0 p-1;
+    min-height: var(--control-icon);
+    min-width: var(--control-icon);
+  }
+  .action-compact { min-height: var(--control-compact); }
+  .surface-card { @apply rounded-xl border border-border bg-card text-card-foreground shadow-card; }
+  .surface-padding { @apply p-4 sm:p-5; }
+  .heading-page { @apply text-xl font-semibold leading-normal tracking-tight sm:text-2xl; }
+  .heading-section { @apply text-sm font-semibold leading-normal text-foreground sm:text-base; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

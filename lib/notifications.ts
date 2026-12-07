@@ -1,6 +1,7 @@
 import { supabaseAdmin, supabase } from "./supabase";
 import type { NotificationItem, NotificationPriority, NotificationType, Tenant, Condo } from "./supabase";
 import nodemailer from "nodemailer";
+import { bangkokToday } from "./payment-validation";
 
 // Email configuration for notifications
 const NOTIFICATION_EMAIL_CONFIG = {
@@ -217,18 +218,20 @@ async function sendUserSpecificEmails(
   return result;
 }
 
-// Helper function to format date as YYYY-MM-DD in local timezone
-const formatDateLocal = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+// Dates are Bangkok calendar days held as UTC midnights, so the result does not
+// depend on the server timezone (Vercel runs in UTC) and day differences against
+// "YYYY-MM-DD" columns (parsed as UTC midnight) are whole days.
+const formatDateUtc = (date: Date): string => date.toISOString().slice(0, 10);
+const addDaysUtc = (date: Date, days: number): Date => {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
 };
 
 /**
  * ตรวจสอบและสร้าง notification summaries
  */
-export async function checkAndGenerateNotifications(): Promise<NotificationResult> {
+export async function checkAndGenerateNotifications(now: Date = new Date()): Promise<NotificationResult> {
   const client = supabaseAdmin || supabase;
   const result: NotificationResult = {
     success: true,
@@ -238,17 +241,10 @@ export async function checkAndGenerateNotifications(): Promise<NotificationResul
     errors: [],
   };
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayStr = formatDateLocal(today);
-
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = formatDateLocal(tomorrow);
-
-  const in60Days = new Date(today);
-  in60Days.setDate(in60Days.getDate() + 60);
-  const in60DaysStr = formatDateLocal(in60Days);
+  const todayStr = bangkokToday(now);
+  const today = new Date(`${todayStr}T00:00:00Z`);
+  const tomorrowStr = formatDateUtc(addDaysUtc(today, 1));
+  const in60DaysStr = formatDateUtc(addDaysUtc(today, 60));
 
   console.log(`[Notifications] Date check: today=${todayStr}, tomorrow=${tomorrowStr}`);
 
@@ -285,7 +281,7 @@ export async function checkAndGenerateNotifications(): Promise<NotificationResul
           condo:condo_id(id, name, room_number, user_id)
         )
       `)
-      .eq("status", "overdue")
+      .in("status", ["unpaid", "overdue"])
       .lt("due_date", todayStr);
 
     if (overdueError) {
@@ -385,7 +381,7 @@ export async function checkAndGenerateNotifications(): Promise<NotificationResul
 
     // ==================== 4. ถึงกำหนดชำระค่าคอนโด (condo_payment_due) ====================
     console.log("[Notifications] Checking condo payment due dates...");
-    const todayDay = today.getDate().toString();
+    const todayDay = today.getUTCDate().toString();
     
     const { data: condosDue, error: condosDueError } = await client
       .from("condos")

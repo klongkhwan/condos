@@ -1,8 +1,11 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import { useMemo, useState } from "react";
 import { Plus, Users } from "lucide-react";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 import { PageHeader } from "@/components/ui/page-header";
 import { DataTable } from "@/components/ui/data-table";
 import { DocumentUploadModal } from "@/components/documents/document-upload-modal";
@@ -24,8 +27,8 @@ import { buildTenantColumns } from "./components/tenant-columns";
 
 export default function TenantsPage() {
   const { user } = useAuth();
-  const { tenants, loading } = useTenants(user?.id);
-  const { condos } = useCondos(user?.id);
+  const { tenants, loading, error, refetch } = useTenants(user?.id);
+  const { condos, error: condosError, refetch: refetchCondos } = useCondos(user?.id);
   const { afterTenantChange, afterDocumentChange } = useDataInvalidation(user?.id);
   const { setNotification, notificationElement } = useNotification();
 
@@ -51,6 +54,8 @@ export default function TenantsPage() {
     [tenants, statusFilter, selectedCondoFilter],
   );
 
+  if (error || condosError) return <MainLayout><QueryError onRetry={() => Promise.all([refetch(), refetchCondos()])} /></MainLayout>
+
   return (
     <MainLayout>
       <div className="space-y-4 sm:space-y-6">
@@ -61,13 +66,13 @@ export default function TenantsPage() {
           description="จัดการผู้เช่าและสัญญาเช่า"
           icon={Users}
           actions={
-            <button
-              onClick={form.openCreateModal}
-              className="flex items-center px-3 py-2 sm:px-4 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors text-sm"
+            <Button variant="default"
+              type="button" onClick={form.openCreateModal}
+              className="flex items-center sm:px-4"
             >
               <Plus className="h-4 w-4 mr-1 sm:mr-2" />
               เพิ่มผู้เช่า
-            </button>
+            </Button>
           }
         />
 

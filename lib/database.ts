@@ -1,12 +1,41 @@
 import { supabase, supabaseAdmin } from "./supabase"
 import type { User, Condo, Tenant, RentPayment, IncomeRecord, ExpenseRecord, TenantHistory, Document } from "./supabase"
+import { DOCUMENTS_BUCKET, documentStoragePath } from "./storage-paths"
+
+// The documents bucket is private: links are signed for the signed-in owner and expire.
+// Document lists refetch well before expiry (see useDocuments); avatars live in the
+// auth context for a whole visit, so they get a longer lifetime.
+export const DOCUMENT_URL_TTL_SECONDS = 60 * 60
+const AVATAR_URL_TTL_SECONDS = 24 * 60 * 60
+
+async function signDocumentUrls(docs: Document[]): Promise<Document[]> {
+  const paths = [...new Set(docs.map(d => documentStoragePath(d.file_url)).filter((p): p is string => !!p))]
+  if (paths.length === 0) return docs
+  const { data, error } = await supabase.storage.from(DOCUMENTS_BUCKET).createSignedUrls(paths, DOCUMENT_URL_TTL_SECONDS)
+  if (error) throw error
+  const signed = new Map((data ?? []).filter(item => item.signedUrl && !item.error).map(item => [item.path, item.signedUrl]))
+  return docs.map(d => {
+    const path = documentStoragePath(d.file_url)
+    return { ...d, file_url: (path && signed.get(path)) || undefined }
+  })
+}
+
+async function signAvatarUrl(user: User | null): Promise<User | null> {
+  const path = documentStoragePath(user?.profile_picture_url)
+  if (!user || !path) return user
+  const { data, error } = await supabase.storage.from(DOCUMENTS_BUCKET).createSignedUrl(path, AVATAR_URL_TTL_SECONDS)
+  // A missing avatar must not block sign-in: fall back to the initial.
+  return { ...user, profile_picture_url: error ? undefined : data?.signedUrl }
+}
 
 // User functions
 export const userService = {
   async getById(id: string): Promise<User | null> {
-    const { data, error } = await supabase.from("users").select("*").eq("id", id).single()
+    // maybeSingle: a missing profile is a normal state (handled by ensureUserProfile), not an error
+    const { data, error } = await supabase.from("users").select("*").eq("id", id).maybeSingle()
 
-    return error ? null : data
+    if (error) throw error
+    return signAvatarUrl(data)
   },
 
   async create(userData: Omit<User, "id" | "created_at">): Promise<User | null> {
@@ -65,7 +94,8 @@ export const condoService = {
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
 
-    return error ? [] : data
+    if (error) throw error
+    return data ?? []
   },
 
   async create(condoData: Omit<Condo, "id" | "created_at">): Promise<Condo | null> {
@@ -464,7 +494,7 @@ export const documentService = {
 
     if (opts?.documentType) q = q.eq("document_type", opts.documentType)
     const { data, error } = await q.order("created_at", { ascending: false })
-    return error ? [] : (data as Document[])
+    return error ? [] : signDocumentUrls(data as Document[])
   },
 
   async getByTenantId(tenantId: string, opts?: GetOptions): Promise<Document[]> {
@@ -477,28 +507,28 @@ export const documentService = {
 
     if (opts?.documentType) q = q.eq("document_type", opts.documentType)
     const { data, error } = await q.order("created_at", { ascending: false })
-    return error ? [] : (data as Document[])
+    return error ? [] : signDocumentUrls(data as Document[])
   },
 
   async getByPaymentId(paymentId: string, opts?: GetOptions): Promise<Document[]> {
     let q = supabase.from("documents").select("*").eq("payment_id", paymentId)
     if (opts?.documentType) q = q.eq("document_type", opts.documentType)
     const { data, error } = await q.order("created_at", { ascending: false })
-    return error ? [] : (data as Document[])
+    return error ? [] : signDocumentUrls(data as Document[])
   },
 
   async getByIncomeId(incomeId: string, opts?: GetOptions): Promise<Document[]> {
     let q = supabase.from("documents").select("*").eq("income_id", incomeId)
     if (opts?.documentType) q = q.eq("document_type", opts.documentType)
     const { data, error } = await q.order("created_at", { ascending: false })
-    return error ? [] : (data as Document[])
+    return error ? [] : signDocumentUrls(data as Document[])
   },
 
   async getByExpenseId(expenseId: string, opts?: GetOptions): Promise<Document[]> {
     let q = supabase.from("documents").select("*").eq("expense_id", expenseId)
     if (opts?.documentType) q = q.eq("document_type", opts.documentType)
     const { data, error } = await q.order("created_at", { ascending: false })
-    return error ? [] : (data as Document[])
+    return error ? [] : signDocumentUrls(data as Document[])
   },
 
   async create(documentData: Omit<Document, "id" | "created_at">): Promise<Document | null> {

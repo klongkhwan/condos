@@ -1,9 +1,11 @@
 "use client"
 
-import { useMemo } from "react"
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RechartsTooltip } from "recharts"
-import { ChartEmpty, ChartTooltip, formatBaht, useChartTheme } from "@/lib/chart-theme"
+import { useMemo, useState } from "react"
+import { useChartModule } from "@/lib/hooks/use-chart-module"
+import { ChartEmpty, formatBaht, useChartAnimation, useChartTheme } from "@/lib/chart-theme"
 import { cn } from "@/lib/utils"
+
+const loadChart = () => import("./finance-charts")
 
 interface DonutDatum {
   name: string
@@ -37,6 +39,8 @@ export function CategoryDonut({
   className,
 }: CategoryDonutProps) {
   const theme = useChartTheme()
+  const animateChart = useChartAnimation()
+  const [activeKey, setActiveKey] = useState<string | null>(null)
 
   const palette = useMemo(
     () => [theme["chart-1"], theme["chart-2"], theme["chart-4"], theme["chart-3"], theme["chart-5"]],
@@ -53,6 +57,7 @@ export function CategoryDonut({
   }, [data, maxSlices])
 
   const total = slices.reduce((sum, d) => sum + d.value, 0)
+  const chart = useChartModule(loadChart, slices.length > 0 && total > 0)
 
   if (slices.length === 0 || total === 0) {
     return <ChartEmpty height={height} message={emptyMessage} />
@@ -63,33 +68,34 @@ export function CategoryDonut({
     color: slice.color ?? (slice.name === "อื่น ๆ" ? theme["muted-foreground"] : palette[index % palette.length]),
   }))
 
+  const active = activeKey ? colored.find((slice) => slice.name === activeKey) : undefined
+
   return (
     <div className={cn("flex flex-col items-center gap-4 sm:flex-row sm:items-start", className)}>
       <div className="relative shrink-0" style={{ width: height, height }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={colored}
-              dataKey="value"
-              nameKey="name"
-              cx="50%"
-              cy="50%"
-              innerRadius="62%"
-              outerRadius="92%"
-              paddingAngle={2}
-              stroke="none"
-            >
-              {colored.map((slice) => (
-                <Cell key={slice.name} fill={slice.color} />
-              ))}
-            </Pie>
-            <RechartsTooltip content={<ChartTooltip formatter={(value) => formatValue(value)} />} />
-          </PieChart>
-        </ResponsiveContainer>
+        {chart ? (
+          <chart.CategoryDonutChart data={colored} animate={animateChart} activeKey={activeKey} onActiveChange={setActiveKey} />
+        ) : (
+          <div role="status" aria-label="กำลังโหลดกราฟ" className="h-full w-full animate-pulse rounded-full bg-muted" />
+        )}
 
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[11px] text-muted-foreground">{centerLabel}</span>
-          <span className="tabular text-base font-semibold text-foreground">{formatValue(total)}</span>
+        {/* กลางวงแสดงยอดรวม หรือรายละเอียดชิ้นที่ชี้/แตะอยู่ แทน tooltip ลอยที่ทับกราฟ */}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[22%] text-center" aria-live="polite">
+          {active ? (
+            <>
+              <span className="flex max-w-full items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: active.color }} />
+                <span className="truncate">{active.name}</span>
+              </span>
+              <span className="tabular text-base font-semibold text-foreground">{formatValue(active.value)}</span>
+              <span className="tabular text-[11px] text-muted-foreground">{Math.round((active.value / total) * 100)}%</span>
+            </>
+          ) : (
+            <>
+              <span className="text-[11px] text-muted-foreground">{centerLabel}</span>
+              <span className="tabular text-base font-semibold text-foreground">{formatValue(total)}</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -97,7 +103,16 @@ export function CategoryDonut({
         {colored.map((slice) => {
           const percent = Math.round((slice.value / total) * 100)
           return (
-            <li key={slice.name} className="flex items-center justify-between gap-3 text-sm">
+            <li
+              key={slice.name}
+              onMouseEnter={() => setActiveKey(slice.name)}
+              onMouseLeave={() => setActiveKey(null)}
+              className={cn(
+                "-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 py-0.5 text-sm transition-colors",
+                activeKey === slice.name && "bg-muted",
+                activeKey && activeKey !== slice.name && "opacity-50",
+              )}
+            >
               <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: slice.color }} />
                 <span className="truncate">{slice.name}</span>

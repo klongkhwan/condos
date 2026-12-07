@@ -13,6 +13,22 @@ const config: Config = {
         sans: ["var(--font-thai)", "var(--font-latin)", "system-ui", "sans-serif"],
       },
       colors: {
+        overlay: "hsl(var(--overlay) / <alpha-value>)",
+        media: {
+          DEFAULT: "hsl(var(--media) / <alpha-value>)",
+          foreground: "hsl(var(--media-foreground) / <alpha-value>)",
+          muted: "hsl(var(--media-muted) / <alpha-value>)",
+        },
+        sidebar: {
+          DEFAULT: "hsl(var(--card))",
+          foreground: "hsl(var(--foreground))",
+          primary: "hsl(var(--primary))",
+          "primary-foreground": "hsl(var(--primary-foreground))",
+          accent: "hsl(var(--accent))",
+          "accent-foreground": "hsl(var(--accent-foreground))",
+          border: "hsl(var(--border))",
+          ring: "hsl(var(--ring))",
+        },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         surface: {
@@ -26,6 +42,10 @@ const config: Config = {
         popover: {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",
+        },
+        tooltip: {
+          DEFAULT: "hsl(var(--tooltip))",
+          border: "hsl(var(--tooltip-border))",
         },
         primary: {
           DEFAULT: "hsl(var(--primary))",
@@ -87,10 +107,14 @@ const config: Config = {
         "2xl": "calc(var(--radius) + 8px)",
       },
       boxShadow: {
-        card: "0 1px 2px 0 hsl(0 0% 0% / 0.05), 0 1px 3px 0 hsl(0 0% 0% / 0.04)",
-        raised: "0 4px 16px -4px hsl(0 0% 0% / 0.24), 0 1px 2px 0 hsl(0 0% 0% / 0.16)",
-        overlay: "0 16px 48px -12px hsl(0 0% 0% / 0.42)",
+        card: "var(--shadow-card)",
+        raised: "var(--shadow-raised)",
+        overlay: "var(--shadow-overlay)",
       },
+      minHeight: { control: "var(--control-height)", compact: "var(--control-compact)", "icon-control": "var(--control-icon)" },
+      minWidth: { "icon-control": "var(--control-icon)" },
+      transitionDuration: { DEFAULT: "var(--motion-control)", 150: "var(--motion-control)", 200: "var(--motion-enter)", 300: "var(--motion-panel)", control: "var(--motion-control)", enter: "var(--motion-enter)", panel: "var(--motion-panel)" },
+      zIndex: { navigation: "var(--layer-navigation)", dialog: "var(--layer-dialog)", floating: "var(--layer-floating)", notification: "var(--layer-notification)" },
       keyframes: {
         "fade-in": {
           from: { opacity: "0", transform: "translateY(4px)" },
@@ -101,7 +125,7 @@ const config: Config = {
         },
       },
       animation: {
-        "fade-in": "fade-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both",
+        "fade-in": "fade-in var(--motion-enter) var(--ease-standard) both",
         shimmer: "shimmer 1.6s infinite",
       },
     },

@@ -1,7 +1,10 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import { DollarSign, Plus, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 import { PageHeader } from "@/components/ui/page-header";
 import { StatsCard } from "@/components/ui/stats-card";
 import { ConfirmationModal } from "@/components/ui/confirmation-modal";
@@ -24,12 +27,13 @@ import { useRecordDelete } from "./hooks/use-record-delete";
 import { FinancialFilters } from "./components/financial-filters";
 import { RecordsSection } from "./components/records-section";
 import { RecordFormModal } from "./components/record-form-modal";
+import { formatBaht } from "@/lib/utils"
 
 export default function FinancialsPage() {
   const { user } = useAuth();
-  const { condos } = useCondos(user?.id);
-  const { tenants } = useTenants(user?.id);
-  const { incomeRecords, expenseRecords, loading } = useFinancialRecords(user?.id);
+  const { condos, error: condosError, refetch: refetchCondos } = useCondos(user?.id);
+  const { tenants, error: tenantsError, refetch: refetchTenants } = useTenants(user?.id);
+  const { incomeRecords, expenseRecords, loading, error, refetch } = useFinancialRecords(user?.id);
   const { afterFinancialChange, afterDocumentChange } = useDataInvalidation(user?.id);
   const { setNotification, notificationElement } = useNotification();
 
@@ -51,6 +55,8 @@ export default function FinancialsPage() {
 
   const sharedFilterKey = `${filters.selectedCondoFilter}-${filters.selectedYear}-${filters.selectedMonth}`;
 
+  if (error || condosError || tenantsError) return <MainLayout><QueryError onRetry={() => Promise.all([refetch(), refetchCondos(), refetchTenants()])} /></MainLayout>
+
   return (
     <MainLayout>
       <div className="space-y-4 sm:space-y-6">
@@ -61,23 +67,23 @@ export default function FinancialsPage() {
           description="ติดตามรายรับและรายจ่ายสำหรับอสังหาริมทรัพย์ของคุณ"
           icon={Wallet}
           actions={
-            <button
-              onClick={() => form.openModal("income")}
-              className="flex items-center px-3 py-2 sm:px-4 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors text-sm"
+            <Button variant="default"
+              type="button" onClick={() => form.openModal("income")}
+              className="flex items-center sm:px-4"
             >
               <Plus className="h-4 w-4 mr-1 sm:mr-2" />
               <span className="hidden sm:inline">เพิ่มรายการ</span>
               <span className="sm:hidden">เพิ่ม</span>
-            </button>
+            </Button>
           }
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
-          <StatsCard title="รายได้รวม" value={`฿${filters.totalIncome.toLocaleString()}`} icon={TrendingUp} />
-          <StatsCard title="ค่าใช้จ่ายรวม" value={`฿${filters.totalExpenses.toLocaleString()}`} icon={TrendingDown} />
+          <StatsCard title="รายได้รวม" value={`${formatBaht(filters.totalIncome)}`} icon={TrendingUp} />
+          <StatsCard title="ค่าใช้จ่ายรวม" value={`${formatBaht(filters.totalExpenses)}`} icon={TrendingDown} />
           <StatsCard
             title="กำไรสุทธิ"
-            value={`฿${filters.netIncome.toLocaleString()}`}
+            value={`${formatBaht(filters.netIncome)}`}
             icon={DollarSign}
             trend={{ value: 0, isPositive: filters.netIncome >= 0 }}
           />

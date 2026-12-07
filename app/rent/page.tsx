@@ -1,7 +1,10 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import { AlertTriangle, Check, Clock, CreditCard, Plus } from "lucide-react";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 import { PageHeader } from "@/components/ui/page-header";
 import { MetricCard } from "@/components/ui/metric-card";
 import { DataTable } from "@/components/ui/data-table";
@@ -25,9 +28,9 @@ import { buildPaymentColumns } from "./components/payment-columns";
 
 export default function RentPage() {
   const { user } = useAuth();
-  const { payments, loading } = useRentPayments(user?.id);
-  const { condos } = useCondos(user?.id);
-  const { tenants } = useTenants(user?.id);
+  const { payments, loading, error, refetch } = useRentPayments(user?.id);
+  const { condos, error: condosError, refetch: refetchCondos } = useCondos(user?.id);
+  const { tenants, error: tenantsError, refetch: refetchTenants } = useTenants(user?.id);
   const { afterPaymentChange, afterDocumentChange } = useDataInvalidation(user?.id);
   const { setNotification, notificationElement } = useNotification();
 
@@ -43,6 +46,8 @@ export default function RentPage() {
     onDeleted: afterPaymentChange,
   });
 
+  if (error || condosError || tenantsError) return <MainLayout><QueryError onRetry={() => Promise.all([refetch(), refetchCondos(), refetchTenants()])} /></MainLayout>
+
   return (
     <MainLayout>
       <div className="space-y-4 sm:space-y-6">
@@ -53,14 +58,14 @@ export default function RentPage() {
           description="ติดตามและจัดการการชำระค่าเช่า"
           icon={CreditCard}
           actions={
-            <button
-              onClick={editor.openCreate}
-              className="flex items-center px-3 py-2 sm:px-4 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors text-sm"
+            <Button variant="default"
+              type="button" onClick={editor.openCreate}
+              className="flex items-center sm:px-4"
             >
               <Plus className="h-4 w-4 mr-1 sm:mr-2" />
               <span className="hidden sm:inline">เพิ่มรายการค่าเช่า</span>
               <span className="sm:hidden">เพิ่ม</span>
-            </button>
+            </Button>
           }
         />
 

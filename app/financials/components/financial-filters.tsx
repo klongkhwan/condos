@@ -5,7 +5,7 @@ import type { Condo } from "@/lib/supabase"
 import { MONTH_OPTIONS } from "../constants"
 
 const SELECT_CLASS =
-  "px-2 py-1 sm:px-3 bg-muted border border-input rounded text-foreground text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+  "control sm:px-3"
 
 const LABEL_CLASS = "text-xs sm:text-sm font-medium text-foreground"
 
@@ -32,11 +32,11 @@ export function FinancialFilters({
   resultCount: number
 }) {
   return (
-    <div className="bg-card rounded-lg border border-border p-3 sm:p-4">
+    <div className="surface-card surface-padding">
       <div className="flex flex-wrap items-center gap-2 sm:gap-4">
         <Filter className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground hidden sm:block" />
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <label className={LABEL_CLASS} htmlFor="financials-filter-condo">
             คอนโด:
           </label>
@@ -44,7 +44,7 @@ export function FinancialFilters({
             id="financials-filter-condo"
             value={selectedCondo}
             onChange={(event) => onCondoChange(event.target.value)}
-            className={`${SELECT_CLASS} max-w-[100px] sm:max-w-none`}
+            className={`${SELECT_CLASS} w-[100px] md:w-48`}
           >
             <option value="">ทั้งหมด</option>
             {condos.map((condo) => (
@@ -55,7 +55,7 @@ export function FinancialFilters({
           </select>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <label className={LABEL_CLASS} htmlFor="financials-filter-year">
             ปี:
           </label>
@@ -74,7 +74,7 @@ export function FinancialFilters({
           </select>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <label className={LABEL_CLASS} htmlFor="financials-filter-month">
             เดือน:
           </label>

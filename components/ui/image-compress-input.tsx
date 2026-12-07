@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import React, { useState, useRef, useCallback } from "react";
 import { Upload, X, File, ImageIcon, Loader2, CheckCircle } from "lucide-react";
 import { compressImage, isImageFile, formatFileSize, type CompressResult } from "@/lib/image-utils";
@@ -161,7 +163,7 @@ export function ImageCompressInput({
       <div className="flex flex-wrap items-center gap-2">
         {/* Upload Button */}
         <label
-          className={`inline-flex items-center px-3 py-1.5 border border-input rounded-lg text-sm transition-colors ${
+          className={`action action-outline focus-within:ring-2 focus-within:ring-ring ${
             isDisabled
               ? "bg-muted text-muted-foreground cursor-not-allowed"
               : "bg-muted text-foreground hover:bg-accent cursor-pointer"
@@ -181,7 +183,7 @@ export function ImageCompressInput({
           <input
             ref={inputRef}
             type="file"
-            className="hidden"
+            className="sr-only"
             accept={accept}
             multiple={multiple}
             disabled={isDisabled}
@@ -204,14 +206,14 @@ export function ImageCompressInput({
               {file.name}
             </span>
             {showCompressInfo && getFileInfo(file, index)}
-            <button
+            <Button variant="ghost" size="icon-sm" aria-label="ลบไฟล์"
               type="button"
               onClick={() => removeFile(index)}
-              className="p-0.5 text-muted-foreground hover:text-destructive transition-colors"
+              className="p-0.5 text-muted-foreground hover:text-destructive"
               title="ลบไฟล์"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           </div>
         ))}
       </div>

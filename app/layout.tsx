@@ -34,9 +34,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="th" suppressHydrationWarning className={`${thai.variable} ${latin.variable}`}>
+    <html lang="th" suppressHydrationWarning className={`dark ${thai.variable} ${latin.variable}`}>
       <body className="font-sans">
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="dark" forcedTheme="dark" enableSystem={false} disableTransitionOnChange>
           <QueryProvider>
             <AuthProvider>{children}</AuthProvider>
           </QueryProvider>

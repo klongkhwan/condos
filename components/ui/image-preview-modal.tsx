@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import React, { useState, useCallback, useEffect } from "react";
 import { X, ZoomIn, ZoomOut, RotateCw, Eye, Loader2 } from "lucide-react";
 import { Modal } from "./modal";
@@ -134,27 +136,27 @@ export function ImagePreviewModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title=""
+      title={imageName}
       size="xl"
       showCloseButton={false}
     >
-      <div className="w-full h-screen max-h-[75vh] flex flex-col bg-black">
+      <div className="w-full h-screen max-h-[75vh] flex flex-col bg-media">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-6 py-4 bg-black bg-opacity-90 backdrop-blur-sm border-b border-border">
+        <div className="flex items-center justify-between px-6 py-4 bg-media/90 backdrop-blur-sm border-b border-media-muted/40">
           <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-medium text-foreground truncate">
+            <h3 className="text-lg font-medium text-media-foreground truncate">
               {imageName}
             </h3>
-            <p className="text-sm text-muted-foreground mt-1">{documentType}</p>
+            <p className="text-sm text-media-muted mt-1">{documentType}</p>
           </div>
-          <button
+          <Button variant="ghost" size="icon-sm" aria-label="ปิด (Esc)"
             type="button"
             onClick={onClose}
-            className="ml-4 p-2 text-muted-foreground hover:text-foreground transition-colors"
+            className="ml-4 text-media-muted hover:bg-media-foreground/10 hover:text-media-foreground"
             title="ปิด (Esc)"
           >
             <X className="h-5 w-5" />
-          </button>
+          </Button>
         </div>
 
         {/* Image Display Area */}
@@ -171,29 +173,29 @@ export function ImagePreviewModal({
         >
           {/* Loading Overlay */}
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 z-20">
+            <div className="absolute inset-0 flex items-center justify-center bg-media/80 z-20">
               <div className="flex flex-col items-center gap-3">
-                <Loader2 className="h-10 w-10 text-primary animate-spin" />
-                <span className="text-muted-foreground text-sm">กำลังโหลดภาพ...</span>
+                <Loader2 className="h-10 w-10 text-media-foreground animate-spin" />
+                <span className="text-media-muted text-sm">กำลังโหลดภาพ...</span>
               </div>
             </div>
           )}
 
           {/* Error State */}
           {hasError && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 z-20">
+            <div className="absolute inset-0 flex items-center justify-center bg-media/80 z-20">
               <div className="flex flex-col items-center gap-3 text-center">
                 <X className="h-10 w-10 text-destructive" />
-                <span className="text-muted-foreground text-sm">ไม่สามารถโหลดภาพได้</span>
-                <button
-                  onClick={() => {
+                <span className="text-media-muted text-sm">ไม่สามารถโหลดภาพได้</span>
+                <Button variant="ghost"
+                  type="button" onClick={() => {
                     setHasError(false);
                     setIsLoading(true);
                   }}
-                  className="px-4 py-2 bg-muted hover:bg-accent text-foreground text-sm rounded-lg transition-colors"
+                    className="bg-media-foreground/10 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground"
                 >
                   ลองใหม่
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -229,61 +231,61 @@ export function ImagePreviewModal({
 
           {/* Floating Controls */}
           <div className="absolute top-4 right-4 flex flex-col items-end space-y-2">
-            <div className="bg-black bg-opacity-60 text-foreground px-3 py-1 rounded-lg text-sm font-mono backdrop-blur-sm">
+            <div className="bg-media/60 text-media-foreground px-3 py-1 rounded-lg text-sm font-mono backdrop-blur-sm">
               {Math.round(zoomLevel * 100)}%
             </div>
 
             <div className="flex flex-col space-y-2">
-              <button
+              <Button variant="ghost" size="icon-sm" aria-label="ซูมเข้า (+)"
                 type="button"
                 onClick={handleZoomIn}
-                className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                 title="ซูมเข้า (+)"
               >
                 <ZoomIn className="h-4 w-4" />
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost" size="icon-sm" aria-label="ซูมออก (-)"
                 type="button"
                 onClick={handleZoomOut}
-                className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                 title="ซูมออก (-)"
               >
                 <ZoomOut className="h-4 w-4" />
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost" size="icon-sm" aria-label="หมุนรูปภาพ (R)"
                 type="button"
                 onClick={handleRotate}
-                className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                 title="หมุนรูปภาพ (R)"
               >
                 <RotateCw className="h-4 w-4" />
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost" aria-label="พอดีกับหน้าจอ (0)"
                 type="button"
                 onClick={resetZoom}
-                className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm text-xs"
+                className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                 title="พอดีกับหน้าจอ (0)"
               >
                 ฟิต
-              </button>
-              <div className="h-px bg-muted my-1"></div>
+              </Button>
+              <div className="h-px bg-media-foreground/10 my-1"></div>
               <a
                 href={imageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                className="action action-icon p-2 bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground rounded-lg transition-all backdrop-blur-sm"
                 title="เปิดในแท็บใหม่"
               >
                 <Eye className="h-4 w-4" />
               </a>
-              <button
+              <Button variant="destructive" size="icon-sm" aria-label="ปิด"
                 type="button"
                 onClick={onClose}
-                className="p-2 bg-destructive bg-opacity-80 hover:bg-opacity-100 text-destructive-foreground rounded-lg transition-all"
+                className="bg-opacity-80 hover:bg-opacity-100"
                 title="ปิด"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
           </div>
         </div>

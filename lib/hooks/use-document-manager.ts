@@ -54,6 +54,7 @@ export function useDocumentManager({
       if (uploadedFiles.length === 0) return true
 
       setIsUploading(true)
+      let completed = 0
       try {
         for (const file of uploadedFiles) {
           const formData = new FormData()
@@ -65,6 +66,7 @@ export function useDocumentManager({
 
           const result = await uploadDocument(formData)
           if (!result.success) throw new Error(result.message)
+          completed++
         }
 
         if (!options.silent) {
@@ -74,6 +76,10 @@ export function useDocumentManager({
         onChanged()
         return true
       } catch (error: any) {
+        if (completed > 0) {
+          setUploadedFiles(uploadedFiles.slice(completed))
+          onChanged()
+        }
         console.error("Error uploading files:", error)
         notify({ message: `เกิดข้อผิดพลาดในการอัปโหลดไฟล์: ${error.message}`, type: "error" })
         return false

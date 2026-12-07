@@ -1,11 +1,13 @@
 "use client"
 
 import type React from "react"
-import { createContext, useContext, useState, useEffect, useCallback } from "react"
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react"
 import type { User } from "./supabase"
 import { supabase } from "./supabase/client"
 import { userService } from "./database"
+import { ensureUserProfile } from "@/app/actions/user-actions"
 import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 
 interface AuthContextType {
   user: User | null
@@ -13,6 +15,7 @@ interface AuthContextType {
   signup: (email: string, password: string, fullName: string) => Promise<{ success: boolean; message?: string }>
   logout: () => Promise<void>
   isLoading: boolean
+  authError: string | null
   refetchUser: () => Promise<void>
   setUser: React.Dispatch<React.SetStateAction<User | null>>
 }
@@ -22,53 +25,93 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const requestVersion = useRef(0)
+  const accountId = useRef<string | null>(null)
+  const loadedAccountId = useRef<string | null>(null)
+  const queryClient = useQueryClient()
   const router = useRouter()
 
-  const loadProfile = useCallback(async (authUserId: string) => {
-    const profile = await userService.getById(authUserId)
-    setUser(profile)
-  }, [])
+  const loadProfile = useCallback(async (authUserId: string | null) => {
+    const version = ++requestVersion.current
+    setIsLoading(!authUserId || loadedAccountId.current !== authUserId)
+    setAuthError(null)
+    if (accountId.current !== authUserId) {
+      queryClient.clear()
+      setUser(null)
+      loadedAccountId.current = null
+      accountId.current = authUserId
+    }
+    try {
+      let profile = authUserId ? await userService.getById(authUserId) : null
+      if (authUserId && !profile) profile = await ensureUserProfile()
+      if (authUserId && !profile) throw new Error("Profile missing")
+      if (version === requestVersion.current) {
+        loadedAccountId.current = profile ? authUserId : null
+        setUser(profile)
+      }
+    } catch {
+      if (version === requestVersion.current) setAuthError("โหลดข้อมูลบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง")
+    } finally {
+      if (version === requestVersion.current) setIsLoading(false)
+    }
+  }, [queryClient])
 
   const refetchUser = useCallback(async () => {
-    const {
-      data: { user: authUser },
-    } = await supabase.auth.getUser()
-    if (authUser) {
-      await loadProfile(authUser.id)
-    } else {
-      setUser(null)
+    const version = ++requestVersion.current
+    setIsLoading(loadedAccountId.current === null)
+    setAuthError(null)
+    try {
+      const { data: { user: authUser }, error } = await supabase.auth.getUser()
+      if (version !== requestVersion.current) return
+      if (error) throw error
+      await loadProfile(authUser?.id ?? null)
+    } catch {
+      if (version === requestVersion.current) {
+        setAuthError("ตรวจสอบบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง")
+        setIsLoading(false)
+      }
     }
   }, [loadProfile])
 
   useEffect(() => {
     let mounted = true
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!mounted) return
-      if (session?.user) {
-        await loadProfile(session.user.id)
-      }
-      setIsLoading(false)
-    })
-
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // INITIAL_SESSION covers startup. Defer queries until this synchronous
+    // callback returns and Supabase releases its auth lock.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session?.user) {
-        await loadProfile(session.user.id)
-      } else {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "TOKEN_REFRESHED") return
+      const nextAccountId = session?.user.id ?? null
+      // Supabase emits SIGNED_IN again on tab focus. Preserve the current
+      // screen and any unsaved forms when this account is already loaded.
+      if (event === "SIGNED_IN" && nextAccountId && loadedAccountId.current === nextAccountId) return
+      ++requestVersion.current
+      if (accountId.current !== nextAccountId) {
+        queryClient.clear()
         setUser(null)
+        loadedAccountId.current = null
+        accountId.current = nextAccountId
       }
+      setIsLoading(!nextAccountId || loadedAccountId.current !== nextAccountId)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (mounted) void loadProfile(nextAccountId)
+      }, 0)
     })
 
     return () => {
       mounted = false
+      ++requestVersion.current
+      clearTimeout(timer)
       subscription.unsubscribe()
     }
-  }, [loadProfile])
+  }, [loadProfile, queryClient])
 
   const login = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     if (error) {
       return { success: false, message: error.message }
     }
@@ -77,9 +120,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signup = async (email: string, password: string, fullName: string) => {
     const { error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
-      options: { data: { full_name: fullName } },
+      options: { data: { full_name: fullName.trim() }, emailRedirectTo: `${window.location.origin}/auth/callback` },
     })
     if (error) {
       return { success: false, message: error.message }
@@ -88,9 +131,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const logout = async () => {
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut()
+    if (error) throw error
+    ++requestVersion.current
+    queryClient.clear()
+    accountId.current = null
+    loadedAccountId.current = null
     setUser(null)
-    router.push("/login")
+    setIsLoading(false)
+    setAuthError(null)
+    router.replace("/login")
   }
 
   return (
@@ -101,6 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signup,
         logout,
         isLoading,
+        authError,
         refetchUser,
         setUser,
       }}

@@ -1,21 +1,13 @@
 "use client"
 
-import { AlertTriangle, Check, Clock, Edit, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+
+import { PaymentStatusBadge } from "@/components/ui/status-badge"
+import { Edit, X } from "lucide-react"
 import type { RentPayment } from "@/lib/supabase"
 import { daysUntil, formatShortDateTH } from "@/lib/date-utils"
-import { NEAR_DUE_DAYS, PAYMENT_STATUS_STYLE, type PaymentStatus } from "../constants"
-
-const STATUS_ICON: Record<PaymentStatus, typeof Check> = {
-  paid: Check,
-  overdue: AlertTriangle,
-  unpaid: Clock,
-}
-
-const STATUS_TEXT: Record<PaymentStatus, string> = {
-  paid: "ชำระแล้ว",
-  overdue: "เกินกำหนด",
-  unpaid: "ยังไม่ชำระ",
-}
+import { NEAR_DUE_DAYS } from "../constants"
+import { formatBaht } from "@/lib/utils"
 
 /** สีของวันครบกำหนด — แดงเมื่อเลยกำหนด เหลืองเมื่อใกล้ครบ (เฉพาะรายการที่ยังไม่ชำระ) */
 function dueDateClass(payment: RentPayment) {
@@ -53,7 +45,7 @@ export function buildPaymentColumns({
     {
       key: "amount",
       header: "จำนวนเงิน",
-      render: (payment: RentPayment) => `฿${payment.amount.toLocaleString()}`,
+      render: (payment: RentPayment) => `${formatBaht(payment.amount)}`,
     },
     {
       key: "due_date",
@@ -75,35 +67,23 @@ export function buildPaymentColumns({
     {
       key: "status",
       header: "สถานะ",
-      render: (payment: RentPayment) => {
-        const Icon = STATUS_ICON[payment.status]
-        return (
-          <div className="flex items-center">
-            <span
-              className={`flex items-center px-2 py-1 rounded-full text-xs font-medium ${PAYMENT_STATUS_STYLE[payment.status]}`}
-            >
-              <Icon className="h-4 w-4" />
-              <span className="ml-1">{STATUS_TEXT[payment.status]}</span>
-            </span>
-          </div>
-        )
-      },
+      render: (payment: RentPayment) => <PaymentStatusBadge status={payment.status} />,
     },
     {
       key: "actions",
       header: "การดำเนินการ",
       render: (payment: RentPayment) => (
         <div className="flex space-x-2">
-          <button onClick={() => onEdit(payment)} className="text-info hover:text-info" title="แก้ไข">
+          <Button variant="ghost" size="icon-sm" aria-label="แก้ไข" type="button" onClick={() => onEdit(payment)} className="text-info hover:text-info" title="แก้ไข">
             <Edit className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => onDelete(payment)}
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="ลบ"
+            type="button" onClick={() => onDelete(payment)}
             className="text-destructive hover:text-destructive"
             title="ลบ"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       ),
     },

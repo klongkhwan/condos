@@ -1,9 +1,12 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import { Edit, FileText, Info, MessageCircle, Phone, UserX } from "lucide-react"
 import type { Condo, Tenant } from "@/lib/supabase"
 import { daysUntil, formatShortDateTH } from "@/lib/date-utils"
 import { EXPIRY_WARNING_DAYS } from "../constants"
+import { formatBaht } from "@/lib/utils"
 
 /** สีของวันสิ้นสุดสัญญาตามจำนวนวันคงเหลือ */
 function rentalEndClass(daysRemaining: number) {
@@ -72,7 +75,7 @@ export function buildTenantColumns({
     {
       key: "monthly_rent",
       header: "ค่าเช่า/เดือน",
-      render: (tenant: Tenant) => `฿${tenant.monthly_rent.toLocaleString()}`,
+      render: (tenant: Tenant) => `${formatBaht(tenant.monthly_rent)}`,
     },
     {
       key: "rental_period",
@@ -85,13 +88,13 @@ export function buildTenantColumns({
               ถึง {formatShortDateTH(tenant.rental_end)}
             </div>
           </div>
-          <button
-            onClick={() => onShowInstallments(tenant)}
-            className="p-1 text-info hover:text-info hover:bg-info-muted rounded transition-colors"
+          <Button variant="ghost" size="icon-sm" aria-label="ดูงวดการเช่า"
+            type="button" onClick={() => onShowInstallments(tenant)}
+            className="text-info hover:text-info hover:bg-info-muted"
             title="ดูงวดการเช่า"
           >
             <Info className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       ),
     },
@@ -101,7 +104,7 @@ export function buildTenantColumns({
       render: (tenant: Tenant) => {
         const status = contractStatus(tenant)
         return (
-          <span className={`px-2 py-1 rounded-full text-xs font-medium ${status.className}`}>{status.text}</span>
+          <span className={`inline-flex w-fit whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${status.className}`}>{status.text}</span>
         )
       },
     },
@@ -110,20 +113,20 @@ export function buildTenantColumns({
       header: "การดำเนินการ",
       render: (tenant: Tenant) => (
         <div className="flex space-x-2">
-          <button onClick={() => onEdit(tenant)} className="text-info hover:text-info" title="แก้ไข">
+          <Button variant="ghost" size="icon-sm" aria-label="แก้ไข" type="button" onClick={() => onEdit(tenant)} className="text-info hover:text-info" title="แก้ไข">
             <Edit className="h-4 w-4" />
-          </button>
-          <button onClick={() => onAttach(tenant)} className="text-success hover:text-success" title="แนบไฟล์">
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="แนบไฟล์" type="button" onClick={() => onAttach(tenant)} className="text-success hover:text-success" title="แนบไฟล์">
             <FileText className="h-4 w-4" />
-          </button>
+          </Button>
           {tenant.is_active && (
-            <button
-              onClick={() => onEndContract(tenant)}
+            <Button variant="ghost" size="icon-sm" aria-label="สิ้นสุดสัญญา"
+              type="button" onClick={() => onEndContract(tenant)}
               className="text-warning hover:text-warning"
               title="สิ้นสุดสัญญา"
             >
               <UserX className="h-4 w-4" />
-            </button>
+            </Button>
           )}
         </div>
       ),

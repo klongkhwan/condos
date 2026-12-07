@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import React, { useState, useCallback, useRef } from "react";
 import { File, Eye, ZoomIn, ZoomOut, RotateCw, X, Loader2 } from "lucide-react";
 import { Modal } from "./modal";
@@ -22,32 +24,6 @@ export function DocumentPreview({
   title = "เอกสาร",
   maxColumns = 2,
 }: DocumentPreviewProps) {
-  // Add custom scrollbar styles
-  React.useEffect(() => {
-    const style = document.createElement('style');
-    style.textContent = `
-      .scrollbar-thin::-webkit-scrollbar {
-        width: 6px;
-      }
-      .scrollbar-thin::-webkit-scrollbar-track {
-        background: #1f2937;
-        border-radius: 3px;
-      }
-      .scrollbar-thin::-webkit-scrollbar-thumb {
-        background: #4b5563;
-        border-radius: 3px;
-      }
-      .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-        background: #6b7280;
-      }
-    `;
-    document.head.appendChild(style);
-
-    return () => {
-      document.head.removeChild(style);
-    };
-  }, []);
-
   // Preview image modal state
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string>("");
@@ -202,7 +178,7 @@ export function DocumentPreview({
           {title} ({documents.length} ไฟล์):
         </h4>
         <div
-          className={`grid gap-3 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-gray-800 ${
+          className={`grid gap-3 overflow-y-auto scrollbar-slim scrollbar-thumb-gray-600 scrollbar-track-gray-800 ${
             maxColumns === 1 ? 'grid-cols-1 max-h-40' :
             maxColumns === 2 ? 'grid-cols-1 md:grid-cols-2 max-h-72' :
             'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 max-h-96'
@@ -217,8 +193,9 @@ export function DocumentPreview({
                 {/* Thumbnail or file icon */}
                 <div className="flex-shrink-0">
                   {doc.file_url && isImageFile(doc.name) ? (
-                    <div
-                      className="cursor-pointer hover:opacity-80 transition-opacity"
+                    <button type="button"
+                      aria-label={`ดูรูปภาพ ${doc.name}`}
+                      className="action p-0 hover:opacity-80 transition-opacity"
                       onClick={() => openImagePreview(doc)}
                       title="คลิกเพื่อดูรูปภาพ"
                     >
@@ -228,7 +205,7 @@ export function DocumentPreview({
                         className="w-16 h-16 object-cover rounded border border-border-strong"
                         loading="lazy"
                       />
-                    </div>
+                    </button>
                   ) : (
                     <div className="w-16 h-16 bg-muted rounded flex items-center justify-center border border-border-strong">
                       <File className="h-6 w-6 text-muted-foreground" />
@@ -263,15 +240,15 @@ export function DocumentPreview({
                     {doc.file_url && (
                       <>
                         {isImageFile(doc.name) ? (
-                          <button
+                          <Button variant="ghost" aria-label="ดูรูปภาพ"
                             type="button"
                             onClick={() => openImagePreview(doc)}
-                            className="text-info hover:text-info text-xs flex items-center"
+                            className="text-info hover:text-info flex items-center"
                             title="ดูรูปภาพ"
                           >
                             <Eye className="h-3 w-3 mr-1" />
                             ดูรูป
-                          </button>
+                          </Button>
                         ) : (
                           <a
                             href={doc.file_url}
@@ -287,7 +264,7 @@ export function DocumentPreview({
                       </>
                     )}
                     {onDeleteDocument && (
-                      <button
+                      <Button variant="ghost" aria-label="ลบเอกสาร"
                         type="button"
                         onClick={() =>
                           onDeleteDocument(
@@ -296,12 +273,12 @@ export function DocumentPreview({
                             doc.name
                           )
                         }
-                        className="text-destructive hover:text-destructive text-xs flex items-center"
+                        className="text-destructive hover:text-destructive flex items-center"
                         title="ลบเอกสาร"
                       >
                         <X className="h-3 w-3 mr-1" />
                         ลบ
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -315,18 +292,18 @@ export function DocumentPreview({
       <Modal
         isOpen={isImagePreviewOpen}
         onClose={() => setIsImagePreviewOpen(false)}
-        title=""
+        title={previewImageName || "เอกสาร"}
         size="xl"
         showCloseButton={false}
       >
-        <div className="w-full h-screen max-h-[75vh] flex flex-col bg-black">
+        <div className="w-full h-screen max-h-[75vh] flex flex-col bg-media">
           {/* Title Bar */}
-          <div className="flex items-center justify-between px-6 py-4 bg-black bg-opacity-90 backdrop-blur-sm border-b border-border">
+          <div className="flex items-center justify-between px-6 py-4 bg-media/90 backdrop-blur-sm border-b border-media-muted/40">
             <div className="flex-1 min-w-0">
-              <h3 className="text-lg font-medium text-foreground truncate">
+              <h3 className="text-lg font-medium text-media-foreground truncate">
                 {previewImageName}
               </h3>
-              <p className="text-sm text-muted-foreground mt-1">
+              <p className="text-sm text-media-muted mt-1">
                 {documentTypes.find(
                   (t) => t.value === documents.find(d => d.file_url === previewImageUrl)?.document_type
                 )?.label ||
@@ -334,14 +311,14 @@ export function DocumentPreview({
                   "ไม่ระบุประเภท"}
               </p>
             </div>
-            <button
+            <Button variant="ghost" size="icon-sm" aria-label="ปิด (Esc)"
               type="button"
               onClick={() => setIsImagePreviewOpen(false)}
-              className="ml-4 p-2 text-muted-foreground hover:text-foreground transition-colors"
+              className="ml-4 text-media-muted hover:bg-media-foreground/10 hover:text-media-foreground"
               title="ปิด (Esc)"
             >
               <X className="h-5 w-5" />
-            </button>
+            </Button>
           </div>
 
           {/* Image Display Area - Full Screen */}
@@ -359,29 +336,29 @@ export function DocumentPreview({
             <div className="w-full h-full flex items-center justify-center overflow-hidden">
               {/* Loading Overlay */}
               {isPreviewLoading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 z-20">
+                <div className="absolute inset-0 flex items-center justify-center bg-media/80 z-20">
                   <div className="flex flex-col items-center gap-3">
-                    <Loader2 className="h-10 w-10 text-primary animate-spin" />
-                    <span className="text-muted-foreground text-sm">กำลังโหลดภาพ...</span>
+                    <Loader2 className="h-10 w-10 text-media-foreground animate-spin" />
+                    <span className="text-media-muted text-sm">กำลังโหลดภาพ...</span>
                   </div>
                 </div>
               )}
 
               {/* Error State */}
               {previewError && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-80 z-20">
+                <div className="absolute inset-0 flex items-center justify-center bg-media/80 z-20">
                   <div className="flex flex-col items-center gap-3 text-center">
                     <X className="h-10 w-10 text-destructive" />
-                    <span className="text-muted-foreground text-sm">ไม่สามารถโหลดภาพได้</span>
-                    <button
-                      onClick={() => {
+                    <span className="text-media-muted text-sm">ไม่สามารถโหลดภาพได้</span>
+                    <Button variant="ghost"
+                      type="button" onClick={() => {
                         setPreviewError(false);
                         setIsPreviewLoading(true);
                       }}
-                      className="px-4 py-2 bg-muted hover:bg-accent text-foreground text-sm rounded-lg transition-colors"
+                      className="bg-media-foreground/10 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground"
                     >
                       ลองใหม่
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -414,62 +391,62 @@ export function DocumentPreview({
             {/* Floating Controls */}
             <div className="absolute top-4 right-4 flex flex-col items-end space-y-2">
               {/* Zoom indicator */}
-              <div className="bg-black bg-opacity-60 text-foreground px-3 py-1 rounded-lg text-sm font-mono backdrop-blur-sm">
+              <div className="bg-media/60 text-media-foreground px-3 py-1 rounded-lg text-sm font-mono backdrop-blur-sm">
                 {Math.round(zoomLevel * 100)}%
               </div>
 
               {/* Control buttons */}
               <div className="flex flex-col space-y-2">
-                <button
+                <Button variant="ghost" size="icon-sm" aria-label="ซูมเข้า (+)"
                   type="button"
                   onClick={handleZoomIn}
-                  className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                  className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                   title="ซูมเข้า (+)"
                 >
                   <ZoomIn className="h-4 w-4" />
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label="ซูมออก (-)"
                   type="button"
                   onClick={handleZoomOut}
-                  className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                  className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                   title="ซูมออก (-)"
                 >
                   <ZoomOut className="h-4 w-4" />
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label="หมุนรูปภาพ (R)"
                   type="button"
                   onClick={handleRotate}
-                  className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                  className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                   title="หมุนรูปภาพ (R)"
                 >
                   <RotateCw className="h-4 w-4" />
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost" aria-label="พอดีกับหน้าจอ (0)"
                   type="button"
                   onClick={resetZoom}
-                  className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm text-xs"
+                  className="bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground backdrop-blur-sm"
                   title="พอดีกับหน้าจอ (0)"
                 >
                   ฟิต
-                </button>
-                <div className="h-px bg-muted my-1"></div>
+                </Button>
+                <div className="h-px bg-media-foreground/10 my-1"></div>
                 <a
                   href={previewImageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-2 bg-black bg-opacity-60 hover:bg-opacity-80 text-foreground rounded-lg transition-all backdrop-blur-sm"
+                  className="action action-icon p-2 bg-media/60 hover:bg-media-foreground/10 text-media-foreground hover:text-media-foreground rounded-lg transition-all backdrop-blur-sm"
                   title="เปิดในแท็บใหม่"
                 >
                   <Eye className="h-4 w-4" />
                 </a>
-                <button
+                <Button variant="destructive" size="icon-sm" aria-label="ปิด (Esc)"
                   type="button"
                   onClick={() => setIsImagePreviewOpen(false)}
-                  className="p-2 bg-destructive bg-opacity-80 hover:bg-opacity-100 text-destructive-foreground rounded-lg transition-all"
+                  className="bg-opacity-80 hover:bg-opacity-100"
                   title="ปิด (Esc)"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             </div>
           </div>

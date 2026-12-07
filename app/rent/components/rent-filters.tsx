@@ -6,7 +6,7 @@ import { MONTHS_TH, PAYMENT_STATUS_OPTIONS, type PaymentStatusFilter } from "../
 import type { useRentFilters } from "../hooks/use-rent-filters"
 
 const SELECT_CLASS =
-  "px-2 py-1 sm:px-3 bg-muted border border-input rounded text-foreground text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+  "control sm:px-3"
 
 const LABEL_CLASS = "text-xs sm:text-sm font-medium text-foreground"
 
@@ -18,11 +18,11 @@ export function RentFilters({
   condos: Condo[]
 }) {
   return (
-    <div className="bg-card rounded-lg border border-border p-3 sm:p-4">
+    <div className="surface-card surface-padding">
       <div className="flex flex-wrap items-center gap-2 sm:gap-4">
         <Filter className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground hidden sm:block" />
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <label className={LABEL_CLASS} htmlFor="rent-filter-condo">
             คอนโด:
           </label>
@@ -30,7 +30,7 @@ export function RentFilters({
             id="rent-filter-condo"
             value={filters.selectedCondoFilter}
             onChange={(event) => filters.changeCondo(event.target.value)}
-            className={`${SELECT_CLASS} max-w-[100px] sm:max-w-none`}
+            className={`${SELECT_CLASS} w-[100px] md:w-48`}
           >
             <option value="">ทั้งหมด</option>
             {condos.map((condo) => (
@@ -41,7 +41,7 @@ export function RentFilters({
           </select>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <label className={LABEL_CLASS} htmlFor="rent-filter-tenant">
             ผู้เช่า:
           </label>
@@ -50,7 +50,7 @@ export function RentFilters({
             value={filters.selectedTenantFilter}
             onChange={(event) => filters.setSelectedTenantFilter(event.target.value)}
             disabled={!filters.selectedCondoFilter}
-            className={`${SELECT_CLASS} max-w-[100px] sm:max-w-none ${
+            className={`${SELECT_CLASS} w-[100px] md:w-48 ${
               !filters.selectedCondoFilter ? "opacity-50 cursor-not-allowed" : ""
             }`}
           >
@@ -71,7 +71,7 @@ export function RentFilters({
             id="rent-filter-year"
             value={filters.selectedYearFilter}
             onChange={(event) => filters.setSelectedYearFilter(event.target.value)}
-            className="px-3 py-1 bg-muted border border-input rounded text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="control"
           >
             <option value="">ทั้งหมด</option>
             {filters.years.map((year) => (
@@ -90,7 +90,7 @@ export function RentFilters({
             id="rent-filter-month"
             value={filters.selectedMonthFilter}
             onChange={(event) => filters.setSelectedMonthFilter(event.target.value)}
-            className="px-3 py-1 bg-muted border border-input rounded text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="control"
           >
             <option value="">ทั้งหมด</option>
             {MONTHS_TH.map((month, index) => (
@@ -109,7 +109,7 @@ export function RentFilters({
             id="rent-filter-status"
             value={filters.paymentStatusFilter}
             onChange={(event) => filters.setPaymentStatusFilter(event.target.value as PaymentStatusFilter)}
-            className="px-3 py-1 bg-muted border border-input rounded text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="control"
           >
             <option value="all">ทั้งหมด</option>
             {PAYMENT_STATUS_OPTIONS.map((option) => (

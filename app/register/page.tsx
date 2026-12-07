@@ -1,8 +1,10 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import type React from "react"
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { Building2, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
 
@@ -16,7 +18,6 @@ export default function RegisterPage() {
   const [message, setMessage] = useState("")
   const [loading, setLoading] = useState(false)
   const { signup } = useAuth()
-  const router = useRouter()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -58,11 +59,11 @@ export default function RegisterPage() {
           <p className="mt-2 text-sm text-muted-foreground">สร้างบัญชีสำหรับระบบจัดการคอนโด</p>
         </div>
 
-        <div className="bg-card rounded-lg border border-border p-8">
+        <div className="surface-card surface-padding">
           <form className="space-y-6" onSubmit={handleSubmit}>
-            {error && <div className="bg-destructive-muted border border-destructive/40 text-destructive px-4 py-3 rounded">{error}</div>}
+            {error && <div role="alert" className="bg-destructive-muted border border-destructive/40 text-foreground px-4 py-3 rounded">{error}</div>}
             {message && (
-              <div className="bg-success-muted border border-primary/40 text-success px-4 py-3 rounded">{message}</div>
+              <div role="status" className="bg-success-muted border border-primary/40 text-success px-4 py-3 rounded">{message}</div>
             )}
 
             <div>
@@ -72,49 +73,55 @@ export default function RegisterPage() {
               <input
                 id="full_name"
                 name="full_name"
+                autoComplete="name"
                 type="text"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+                className="control mt-1 block w-full"
                 placeholder="ชื่อ-นามสกุล"
               />
             </div>
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-foreground">
-                Email
+                อีเมล
               </label>
               <input
                 id="email"
                 name="email"
                 type="email"
+                autoComplete="email"
+                inputMode="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
-                placeholder="Enter your email"
+                className="control mt-1 block w-full"
+                placeholder="name@example.com"
               />
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-foreground">
-                Password
+                รหัสผ่าน
               </label>
               <div className="mt-1 relative">
                 <input
                   id="password"
                   name="password"
+                  autoComplete="new-password"
                   type={showPassword ? "text" : "password"}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent pr-10"
-                  placeholder="Enter your password"
+                  className="control block w-full pr-12"
+                  placeholder="อย่างน้อย 6 ตัวอักษร"
                 />
-                <button
+                <Button variant="ghost"
                   type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                  aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex min-w-11 items-center justify-center"
                   onClick={() => setShowPassword(!showPassword)}
                 >
                   {showPassword ? (
@@ -122,41 +129,42 @@ export default function RegisterPage() {
                   ) : (
                     <Eye className="h-4 w-4 text-muted-foreground" />
                   )}
-                </button>
+                </Button>
               </div>
             </div>
 
             <div>
               <label htmlFor="confirm_password" className="block text-sm font-medium text-foreground">
-                ยืนยัน Password
+                ยืนยันรหัสผ่าน
               </label>
               <input
                 id="confirm_password"
                 name="confirm_password"
+                autoComplete="new-password"
                 type={showPassword ? "text" : "password"}
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-muted border border-input rounded-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
-                placeholder="Confirm your password"
+                className="control mt-1 block w-full"
+                placeholder="กรอกรหัสผ่านอีกครั้ง"
               />
             </div>
 
-            <button
+            <Button variant="default"
               type="submit"
-              disabled={loading}
-              className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              disabled={loading} aria-busy={loading}
+              className="w-full flex items-center justify-center border border-transparent shadow-sm"
             >
               {loading ? "กำลังสมัครสมาชิก..." : "สมัครสมาชิก"}
-            </button>
+            </Button>
           </form>
 
           <div className="mt-6 text-center">
             <p className="text-sm text-muted-foreground">
               มีบัญชีอยู่แล้ว?{" "}
-              <a href="/login" className="text-success hover:text-success">
+              <Link href="/login" className="text-success hover:underline">
                 เข้าสู่ระบบ
-              </a>
+              </Link>
             </p>
           </div>
         </div>

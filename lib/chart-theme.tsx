@@ -2,13 +2,8 @@
 
 import type React from "react"
 import { useEffect, useState } from "react"
-import { useTheme } from "next-themes"
 
-/**
- * Recharts วาดสีลงบน SVG attribute ซึ่งไม่ resolve var(--token)
- * จึงต้องอ่านค่า CSS variable ออกมาเป็น hsl() string ตอน runtime
- * และอ่านใหม่เมื่อสลับธีม
- */
+// SVG attributes resolve CSS variables directly, including theme changes.
 const TOKENS = [
   "chart-1",
   "chart-2",
@@ -30,44 +25,26 @@ const TOKENS = [
 
 export type ChartTheme = Record<(typeof TOKENS)[number], string>
 
-const FALLBACK: ChartTheme = {
-  "chart-1": "hsl(213 84% 62%)",
-  "chart-2": "hsl(158 64% 46%)",
-  "chart-3": "hsl(16 84% 60%)",
-  "chart-4": "hsl(41 94% 58%)",
-  "chart-5": "hsl(265 72% 68%)",
-  "chart-grid": "hsl(222 14% 18%)",
-  "muted-foreground": "hsl(218 12% 65%)",
-  foreground: "hsl(210 20% 98%)",
-  background: "hsl(224 18% 7%)",
-  card: "hsl(222 16% 10%)",
-  border: "hsl(222 14% 18%)",
-  success: "hsl(158 64% 42%)",
-  warning: "hsl(38 92% 52%)",
-  destructive: "hsl(0 72% 58%)",
-  info: "hsl(213 84% 60%)",
-  primary: "hsl(158 64% 42%)",
+export function useChartAnimation() {
+  const [enabled, setEnabled] = useState(false)
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const update = () => setEnabled(!preference.matches)
+    update()
+    preference.addEventListener("change", update)
+    return () => preference.removeEventListener("change", update)
+  }, [])
+  return enabled
 }
+
+const CHART_THEME = Object.fromEntries(TOKENS.map(token => [token, `hsl(var(--${token}))`])) as ChartTheme
 
 export function useChartTheme(): ChartTheme {
-  const { resolvedTheme } = useTheme()
-  const [theme, setTheme] = useState<ChartTheme>(FALLBACK)
-
-  useEffect(() => {
-    const styles = getComputedStyle(document.documentElement)
-    const next = {} as ChartTheme
-    for (const token of TOKENS) {
-      const raw = styles.getPropertyValue(`--${token}`).trim()
-      next[token] = raw ? `hsl(${raw})` : FALLBACK[token]
-    }
-    setTheme(next)
-  }, [resolvedTheme])
-
-  return theme
+  return CHART_THEME
 }
 
-export const formatBaht = (value: number) =>
-  `฿${Math.round(value).toLocaleString("th-TH")}`
+import { formatBaht } from "@/lib/utils"
+export { formatBaht }
 
 /** 60000 → "฿60k" ไม่ใช่ "฿60.0k" เศษ .0 บนแกนเป็น noise เปล่า ๆ */
 const trim = (value: number, digits: number) => {
@@ -141,20 +118,20 @@ export function ChartTooltip({
   const total = payload.reduce((sum, entry) => sum + (entry.value ?? 0), 0)
 
   return (
-    <div className="min-w-40 rounded-lg border border-border bg-popover/95 p-3 shadow-overlay backdrop-blur-sm">
+    <div className="min-w-44 rounded-lg border border-tooltip-border bg-tooltip px-3 py-2.5 text-popover-foreground shadow-overlay">
       {label !== undefined && (
-        <p className="mb-2 text-xs font-medium text-muted-foreground">
+        <p className="mb-2 border-b border-tooltip-border pb-1.5 text-xs font-semibold text-foreground">
           {labelFormatter ? labelFormatter(label) : label}
         </p>
       )}
       <div className="space-y-1.5">
         {payload.map((entry, index) => (
-          <div key={index} className="flex items-center justify-between gap-4 text-xs">
+          <div key={index} className="flex items-center justify-between gap-4 text-sm">
             <span className="flex items-center gap-2 text-muted-foreground">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: swatchColor(entry) }} />
+              <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: swatchColor(entry) }} />
               {entry.name}
             </span>
-            <span className="tabular font-medium text-foreground">{format(entry.value ?? 0, entry)}</span>
+            <span className="tabular font-semibold text-foreground">{format(entry.value ?? 0, entry)}</span>
           </div>
         ))}
       </div>
@@ -241,4 +218,15 @@ export function ChartFrame({ children, height }: { children: React.ReactNode; he
       {children}
     </div>
   )
+}
+
+/**
+ * ค่าร่วมของ Tooltip ในกราฟแท่ง/เส้น: เว้นระยะจากเคอร์เซอร์ให้กล่องอยู่ข้าง ๆ ไม่ทับแท่งที่ชี้
+ * และไม่ใส่แอนิเมชันเลื่อนตาม เพื่อให้อ่านได้ทันที
+ */
+export const tooltipProps = {
+  offset: 24,
+  isAnimationActive: false,
+  allowEscapeViewBox: { x: false, y: true },
+  wrapperStyle: { zIndex: 30, outline: "none", pointerEvents: "none" as const },
 }

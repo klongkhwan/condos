@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseServerClient } from "@/lib/supabase/server"
+import { safeAuthRedirect } from "@/lib/auth-redirect"
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
@@ -7,8 +8,9 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createSupabaseServerClient()
-    await supabase.auth.exchangeCodeForSession(code)
+    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error) return NextResponse.redirect(`${origin}${safeAuthRedirect(searchParams.get("next"))}`)
   }
 
-  return NextResponse.redirect(`${origin}/dashboard`)
+  return NextResponse.redirect(`${origin}/login?error=confirmation`)
 }

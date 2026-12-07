@@ -51,6 +51,21 @@
 
 ## การใช้งาน
 
+ผลการตรวจ UI/UX, Performance และฟังก์ชันหลัก พร้อมผลทดสอบและข้อจำกัด อยู่ใน [PROJECT_REVIEW.md](PROJECT_REVIEW.md)
+
+### ตรวจสอบโค้ดในเครื่อง
+
+```powershell
+npm run typecheck
+npm test
+npm run benchmark
+npm run build
+```
+
+`benchmark` ใช้ latency ฐานข้อมูลจำลอง ไม่ใช่เวลาโหลดหน้าเว็บจริง ระบบแจ้งเตือนอัตโนมัติต้องตั้ง `CRON_SECRET` และเรียก API ด้วย `Authorization: Bearer <secret>`
+
+การวัด production build ด้วย Chromium พร้อม trace, network และข้อมูลจำลอง 100/1,000 รายการ: ดู [วิธีวัด Performance](tests/PERFORMANCE.md) และผลล่าสุดใน [PROJECT_REVIEW.md](PROJECT_REVIEW.md)
+
 ### เริ่มต้นใช้งาน
 1. เข้าสู่ระบบด้วย Email และ Password
 2. เพิ่มข้อมูลคอนโดที่ต้องการจัดการ
@@ -72,5 +87,7 @@
 5. แท็บ **การเงิน**: ประวัติการชำระเงินทั้งหมด
 
 ---
+
+[แนวทาง Design System และการตรวจ UI](DESIGN_SYSTEM.md)
 
 พัฒนาโดย Klongkhwan 🐱

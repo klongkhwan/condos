@@ -52,7 +52,7 @@ export function RecordsSection({
               id={selectId}
               value={selectedCategory}
               onChange={(event) => onCategoryChange(event.target.value)}
-              className="px-2 py-1 bg-muted border border-input rounded text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="control"
             >
               <option value="">ทั้งหมด</option>
               {categories.map((category) => (

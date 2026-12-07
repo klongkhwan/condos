@@ -1,6 +1,7 @@
 // proxy.ts (Next.js 16 renamed "middleware" to "proxy")
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
+import { safeAuthRedirect } from "@/lib/auth-redirect"
 
 const PUBLIC_PATHS = ["/login", "/register", "/auth/callback"]
 
@@ -30,16 +31,20 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const pathname = request.nextUrl.pathname
-  const isPublicPath = PUBLIC_PATHS.some((path) => pathname.startsWith(path))
+  const isPublicPath = PUBLIC_PATHS.includes(pathname)
 
   if (!user && !isPublicPath) {
     const loginUrl = new URL("/login", request.url)
-    loginUrl.searchParams.set("redirect", pathname)
-    return NextResponse.redirect(loginUrl)
+    loginUrl.searchParams.set("redirect", `${pathname}${request.nextUrl.search}`)
+    const redirect = NextResponse.redirect(loginUrl)
+    response.cookies.getAll().forEach(cookie => redirect.cookies.set(cookie))
+    return redirect
   }
 
   if (user && (pathname === "/login" || pathname === "/register")) {
-    return NextResponse.redirect(new URL("/dashboard", request.url))
+    const redirect = NextResponse.redirect(new URL(safeAuthRedirect(request.nextUrl.searchParams.get("redirect")), request.url))
+    response.cookies.getAll().forEach(cookie => redirect.cookies.set(cookie))
+    return redirect
   }
 
   return response

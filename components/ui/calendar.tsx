@@ -7,7 +7,7 @@ import { th } from "date-fns/locale"
 import { addYears, format, setMonth, setYear, startOfMonth, subYears } from "date-fns"
 
 import { cn } from "@/lib/utils"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
@@ -97,31 +97,31 @@ function Calendar({
   }
 
   return (
-    <div className={cn("p-3 w-[280px]", className)}>
+    <div className={cn("w-[calc(7*var(--control-compact))] md:w-[calc(7*var(--control-compact)_+_1.5rem)] md:p-3", className)}>
       {/* Custom Header */}
       <div className="flex items-center justify-between mb-4 px-1">
-        <button
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="ช่วงก่อนหน้า"
           onClick={handlePrevious}
-          className={cn(buttonVariants({ variant: "outline" }), "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100 border-none")}
+          className="bg-transparent border-none"
         >
           <ChevronLeft className="h-4 w-4 text-primary" />
-        </button>
+        </Button>
 
-        <div className="font-semibold text-lg flex gap-1 cursor-pointer hover:text-primary transition-colors">
-          <span onClick={() => setView("months")}>
+        <div className="flex min-w-0 gap-1">
+          <Button type="button" variant="ghost" size="sm" className="px-1 font-semibold" onClick={() => setView("months")} aria-label="เลือกเดือน">
             {THAI_MONTHS[navDate.getMonth()]}
-          </span>
-          <span onClick={() => setView("years")}>
+          </Button>
+          <Button type="button" variant="ghost" size="sm" className="px-1 font-semibold" onClick={() => setView("years")} aria-label="เลือกปี">
             {toBuddhistYear(navDate.getFullYear())}
-          </span>
+          </Button>
         </div>
 
-        <button
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="ช่วงถัดไป"
           onClick={handleNext}
-          className={cn(buttonVariants({ variant: "outline" }), "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100 border-none")}
+          className="bg-transparent border-none"
         >
           <ChevronRight className="h-4 w-4 text-primary" />
-        </button>
+        </Button>
       </div>
 
       {/* Views */}
@@ -140,12 +140,12 @@ function Calendar({
               caption: "hidden", // Hide original caption
               table: "w-full border-collapse space-y-1",
               head_row: "flex",
-              head_cell: "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
+              head_cell: "text-muted-foreground rounded-md w-[var(--control-compact)] font-normal text-xs",
               row: "flex w-full mt-2",
-              cell: "h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
+              cell: "min-h-compact w-[var(--control-compact)] text-center text-sm p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-navigation",
               day: cn(
-                buttonVariants({ variant: "ghost" }),
-                "h-9 w-9 p-0 font-normal aria-selected:opacity-100"
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "w-[var(--control-compact)] p-0 font-normal aria-selected:opacity-100"
               ),
               day_selected:
                 "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
@@ -169,7 +169,7 @@ function Calendar({
                 const isCurrent = new Date().getMonth() === index && new Date().getFullYear() === navDate.getFullYear()
                 
                 return (
-                <button
+                <Button type="button" variant={isSelected ? "default" : "ghost"}
                     key={month}
                     onClick={() => handleMonthSelect(index)}
                     className={cn(
@@ -179,7 +179,7 @@ function Calendar({
                     )}
                 >
                     {month}
-                </button>
+                </Button>
                 )
             })}
             </div>
@@ -193,7 +193,7 @@ function Calendar({
                 const isCurrent = year === new Date().getFullYear()
 
                 return (
-                <button
+                <Button type="button" variant={isSelected ? "default" : "ghost"}
                     key={year}
                     onClick={() => handleYearSelect(year)}
                     className={cn(
@@ -203,7 +203,7 @@ function Calendar({
                     )}
                 >
                     {toBuddhistYear(year)}
-                </button>
+                </Button>
                 )
             })}
             </div>
@@ -212,12 +212,12 @@ function Calendar({
 
       {/* Today Button Footer */}
       <div className="mt-4 pt-2 border-t flex justify-center">
-        <button
+        <Button type="button" variant="link"
             onClick={handleToday}
             className="text-primary text-sm font-medium hover:underline pb-1"
         >
             วันนี้
-        </button>
+        </Button>
       </div>
     </div>
   )

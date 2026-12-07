@@ -1,7 +1,8 @@
 "use server";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createAuthenticatedSupabaseClient as createSupabaseServerClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { paymentSchema } from "@/lib/payment-validation";
 
 export type ActionResult = {
   success: boolean;
@@ -11,12 +12,13 @@ export type ActionResult = {
 
 export async function createPaymentAction(paymentData: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Creating payment:", paymentData);
+    const parsed = paymentSchema.safeParse(paymentData);
+    if (!parsed.success) return { success: false, message: parsed.error.issues[0].message };
     const supabaseServer = await createSupabaseServerClient();
 
     const { data, error } = await supabaseServer
       .from("rent_payments")
-      .insert([paymentData])
+      .insert([parsed.data])
       .select()
       .single();
 
@@ -35,12 +37,13 @@ export async function createPaymentAction(paymentData: any): Promise<ActionResul
 
 export async function updatePaymentAction(id: string, updates: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Updating payment:", id, updates);
+    const parsed = paymentSchema.safeParse(updates);
+    if (!parsed.success) return { success: false, message: parsed.error.issues[0].message };
     const supabaseServer = await createSupabaseServerClient();
 
     const { data, error } = await supabaseServer
       .from("rent_payments")
-      .update({ ...updates, updated_at: new Date().toISOString() })
+      .update({ ...parsed.data, updated_at: new Date().toISOString() })
       .eq("id", id)
       .select()
       .single();
@@ -63,10 +66,10 @@ export async function deletePaymentAction(id: string): Promise<ActionResult> {
     console.log("[Server Action] Deleting payment:", id);
     const supabaseServer = await createSupabaseServerClient();
 
-    const { error } = await supabaseServer
+    const { data, error } = await supabaseServer
       .from("rent_payments")
       .delete()
-      .eq("id", id);
+      .eq("id", id).select("id").single();
 
     if (error) {
       console.error("[Server Action] Error deleting payment:", error);

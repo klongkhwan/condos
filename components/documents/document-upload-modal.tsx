@@ -1,5 +1,7 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import type React from "react"
 import { Modal } from "@/components/ui/modal"
 import { fieldClass } from "@/components/ui/field"
@@ -96,21 +98,21 @@ export function DocumentUploadModal({
         )}
 
         <div className="flex justify-end space-x-3 pt-4">
-          <button
+          <Button variant="outline"
             type="button"
             onClick={onClose}
-            className="px-4 py-2 border border-destructive text-destructive rounded-lg hover:bg-destructive/90 hover:text-foreground transition-colors"
+
           >
             ยกเลิก
-          </button>
-          <button
+          </Button>
+          <Button variant="default"
             type="button"
             onClick={onSubmit}
             disabled={files.length === 0 || !documentType || isUploading}
-            className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-busy={isUploading}
           >
             {isUploading ? "กำลังอัปโหลด..." : `บันทึก (${files.length})`}
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

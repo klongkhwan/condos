@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import { useState } from "react";
 import {
   Bell,
@@ -11,17 +13,19 @@ import {
   Mail,
   MailOpen,
   ChevronRight,
-  Filter,
   Sparkles,
-  TrendingUp,
+  Loader2,
 } from "lucide-react";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterBar, FilterSelect } from "@/components/ui/filter-bar";
 import { useAuth } from "@/lib/auth-context";
 import { useNotifications } from "@/lib/hooks/use-queries";
+import { useNotification } from "@/lib/hooks/use-notification";
 import type { NotificationSummary, NotificationItem } from "@/lib/supabase";
+import { formatBaht } from "@/lib/utils"
 
 // Static data hoisted outside component to prevent recreation on every render
 // See: Vercel Best Practices - rendering-hoist-jsx
@@ -42,20 +46,20 @@ const MONTH_OPTIONS_SHORT = [
 
 export default function NotificationsPage() {
   const { user } = useAuth();
-  const { summaries, loading, markAsRead, markAllAsRead, refetch, unreadCount, totalItems } =
+  const { summaries, loading, error, markAsRead, markAllAsRead, refetch, unreadCount } =
     useNotifications(user?.id);
-  const [selectedYear, setSelectedYear] = useState(
-    new Date().getFullYear().toString()
-  );
+  const [selectedYear, setSelectedYear] = useState("");
   const [selectedMonth, setSelectedMonth] = useState("");
   const [isRead, setIsRead] = useState("");
   const [selectedSummary, setSelectedSummary] = useState<NotificationSummary | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
+  const [readingId, setReadingId] = useState<string | null>(null);
+  const [markAllPending, setMarkAllPending] = useState(false);
+  const { setNotification, notificationElement } = useNotification();
 
   // Generate year options
   const currentYear = new Date().getFullYear();
-  const yearOptions = Array.from({ length: 3 }, (_, i) => currentYear - i);
+  const yearOptions = [...new Set([currentYear, currentYear - 1, currentYear - 2, ...summaries.map(s => new Date(s.date).getFullYear())])].sort((a, b) => b - a);
 
 
 
@@ -78,13 +82,32 @@ export default function NotificationsPage() {
     setSelectedSummary(summary);
     setIsModalOpen(true);
     if (!summary.is_read) {
-      await markAsRead(summary.id);
+      setReadingId(summary.id);
+      try {
+        await markAsRead(summary.id);
+        setSelectedSummary(current => current?.id === summary.id ? { ...current, is_read: true } : current);
+      } catch {
+        setNotification({ message: "เปิดดูได้ แต่บันทึกสถานะอ่านไม่สำเร็จ กรุณาลองเปิดรายการนี้อีกครั้ง", type: "error" });
+      } finally {
+        setReadingId(null);
+      }
     }
   };
 
   const handleMarkAllAsRead = async () => {
-    await markAllAsRead();
+    if (markAllPending) return;
+    setMarkAllPending(true);
+    try {
+      await markAllAsRead();
+      setNotification({ message: "ทำเครื่องหมายการแจ้งเตือนทั้งหมดว่าอ่านแล้ว", type: "success" });
+    } catch {
+      setNotification({ message: "บันทึกสถานะอ่านไม่สำเร็จ กรุณาลองอีกครั้ง", type: "error" });
+    } finally {
+      setMarkAllPending(false);
+    }
   };
+
+  const resetFilters = () => { setSelectedYear(""); setSelectedMonth(""); setIsRead(""); };
 
   const getTypeIcon = (type: string) => {
     const iconClass = "h-4 w-4";
@@ -131,6 +154,7 @@ export default function NotificationsPage() {
     return date.toLocaleDateString("th-TH", {
       day: "numeric",
       month: "short",
+      ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" as const } : {}),
     });
   };
 
@@ -151,31 +175,35 @@ export default function NotificationsPage() {
     return { high, medium, low };
   };
 
-  // Calculate stats
-  const highPriorityCount = summaries?.reduce((sum, s) => sum + s.high_count, 0) || 0;
+  if (error) return <MainLayout><QueryError onRetry={refetch} /></MainLayout>
 
   return (
     <MainLayout>
       <div className="space-y-4 sm:space-y-6">
+        {notificationElement}
         <PageHeader
           title="การแจ้งเตือน"
-          description="ติดตามการแจ้งเตือนและข้อมูลสำคัญของคุณ"
+          description="ตรวจค่าเช่าและสัญญาที่ต้องดูแล เลือกวันที่เพื่ออ่านรายละเอียด"
           icon={Bell}
           actions={
             unreadCount > 0 ? (
-              <button
+              <Button variant="default"
+                type="button"
                 onClick={handleMarkAllAsRead}
-                className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                disabled={loading || markAllPending || readingId !== null}
+                aria-busy={markAllPending}
+                className="flex items-center gap-2"
               >
-                <MailOpen className="h-4 w-4" />
-                อ่านทั้งหมด
-              </button>
+                {markAllPending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <MailOpen aria-hidden="true" className="h-4 w-4" />}
+                {markAllPending ? "กำลังบันทึก..." : `ทำเครื่องหมายว่าอ่านแล้ว (${unreadCount})`}
+              </Button>
             ) : undefined
           }
         />
 
-        <FilterBar>
+        <FilterBar onReset={selectedYear || selectedMonth || isRead ? resetFilters : undefined}>
           <FilterSelect label="ปี" value={selectedYear} onChange={setSelectedYear}>
+            <option value="">ทุกปี</option>
             {yearOptions.map((year) => (
               <option key={year} value={year}>
                 {year + 543}
@@ -200,24 +228,27 @@ export default function NotificationsPage() {
         {/* Inbox List */}
         <div className="bg-card rounded-xl border border-border shadow-card overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
+            <div role="status" aria-label="กำลังโหลดการแจ้งเตือน" className="flex items-center justify-center py-16">
               <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
             </div>
           ) : filteredSummaries?.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <div role="status" className="flex flex-col items-center justify-center px-4 py-12 text-center text-muted-foreground">
               <div className="p-4 bg-muted rounded-full mb-4">
                 <Sparkles className="h-8 w-8" />
               </div>
-              <p className="text-lg font-medium text-foreground mb-1">ไม่มีการแจ้งเตือน</p>
-              <p className="text-sm">คุณไม่มีรายการแจ้งเตือนในขณะนี้</p>
+              <p className="text-lg font-medium text-foreground mb-1">{summaries.length ? "ไม่พบรายการตามตัวกรอง" : "ยังไม่มีการแจ้งเตือน"}</p>
+              <p className="text-sm">{summaries.length ? "ลองเลือกเดือนหรือสถานะอื่น หรือแสดงรายการทั้งหมด" : "เมื่อมีค่าเช่าหรือสัญญาที่ต้องดูแล รายการจะปรากฏที่นี่"}</p>
+              {summaries.length > 0 && <Button variant="outline" type="button" onClick={resetFilters} className="mt-4">แสดงรายการทั้งหมด</Button>}
             </div>
           ) : (
             <div className="divide-y divide-border">
               {filteredSummaries?.map((summary, idx) => (
-                <div
+                <button
                   key={summary.id}
+                  type="button"
                   onClick={() => handleViewDetails(summary)}
-                  className={`group relative flex items-center gap-3 sm:gap-4 p-3 sm:p-4 cursor-pointer transition-all hover:bg-surface-raised ${
+                  disabled={readingId !== null || markAllPending}
+                  className={`group relative flex w-full items-center gap-3 sm:gap-4 p-3 sm:p-4 text-left transition-colors hover:bg-surface-raised disabled:opacity-60 ${
                     !summary.is_read ? "bg-primary/5" : ""
                   }`}
                   style={{ animationDelay: `${idx * 50}ms` }}
@@ -249,7 +280,7 @@ export default function NotificationsPage() {
                         {formatDate(summary.date)}
                       </span>
                       {!summary.is_read && (
-                        <span className="px-1.5 py-0.5 sm:px-2 bg-primary/20 text-primary text-xs font-medium rounded-full">
+                        <span className="px-1.5 py-0.5 sm:px-2 bg-primary/20 text-foreground text-xs font-medium rounded-full">
                           ใหม่
                         </span>
                       )}
@@ -260,14 +291,14 @@ export default function NotificationsPage() {
                         {summary.total_count} รายการ
                       </span>
                       {summary.high_count > 0 && (
-                        <span className="flex items-center gap-1 text-destructive">
-                          <AlertTriangle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        <span className="flex items-center gap-1 text-foreground">
+                          <AlertTriangle className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-destructive" />
                           {summary.high_count} สำคัญ
                         </span>
                       )}
                       {summary.email_sent && (
-                        <span className="hidden sm:flex items-center gap-1 text-success">
-                          <CheckCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:flex items-center gap-1 text-foreground">
+                          <CheckCircle className="h-3.5 w-3.5 text-success" />
                           ส่งเมลแล้ว
                         </span>
                       )}
@@ -275,8 +306,8 @@ export default function NotificationsPage() {
                   </div>
 
                   {/* Arrow */}
-                  <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-foreground transition-colors" />
-                </div>
+                  {readingId === summary.id ? <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin" /> : <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-foreground transition-colors" />}
+                </button>
               ))}
             </div>
           )}
@@ -287,23 +318,13 @@ export default function NotificationsPage() {
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title=""
+        title="รายละเอียดการแจ้งเตือน"
+        description={selectedSummary ? formatFullDate(selectedSummary.date) : undefined}
         size="lg"
       >
         {selectedSummary && (
           <div className="space-y-6">
             {/* Modal Header */}
-            <div className="text-center pb-4 border-b border-border">
-              <div className="inline-flex p-3 bg-primary/20 rounded-2xl mb-3">
-                <Bell className="h-6 w-6 text-primary" />
-              </div>
-              <h2 className="text-xl font-bold text-foreground">
-                แจ้งเตือน{formatDate(selectedSummary.date) === "วันนี้" ? "วันนี้" : ""}
-              </h2>
-              <p className="text-muted-foreground text-sm mt-1">
-                {formatFullDate(selectedSummary.date)}
-              </p>
-            </div>
 
             {/* Summary Stats */}
             <div className="grid grid-cols-3 gap-3">
@@ -328,7 +349,7 @@ export default function NotificationsPage() {
             </div>
 
             {/* Grouped Items */}
-            <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+            <div className="space-y-4 [overflow-wrap:anywhere]">
               {(() => {
                 const grouped = groupItemsByPriority(selectedSummary.items || []);
                 return (
@@ -340,7 +361,7 @@ export default function NotificationsPage() {
                           <div className="p-1 bg-destructive-muted rounded">
                             <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
                           </div>
-                          <span className="text-sm font-medium text-destructive">
+                          <span className="text-sm font-medium text-foreground">
                             สำคัญสูง ({grouped.high.length})
                           </span>
                         </div>
@@ -355,9 +376,9 @@ export default function NotificationsPage() {
                                 <span className="font-medium text-foreground text-sm">{item.title}</span>
                               </div>
                               <p className="text-xs text-muted-foreground leading-relaxed">{item.message}</p>
-                              {item.amount && (
+                              {item.amount != null && (
                                 <div className="mt-2 inline-flex items-center px-2 py-1 bg-muted rounded text-xs font-medium text-foreground">
-                                  ฿{item.amount.toLocaleString()}
+                                  {formatBaht(item.amount)}
                                 </div>
                               )}
                             </div>
@@ -373,7 +394,7 @@ export default function NotificationsPage() {
                           <div className="p-1 bg-warning-muted rounded">
                             <Calendar className="h-3.5 w-3.5 text-warning" />
                           </div>
-                          <span className="text-sm font-medium text-warning">
+                          <span className="text-sm font-medium text-foreground">
                             ปานกลาง ({grouped.medium.length})
                           </span>
                         </div>
@@ -388,9 +409,9 @@ export default function NotificationsPage() {
                                 <span className="font-medium text-foreground text-sm">{item.title}</span>
                               </div>
                               <p className="text-xs text-muted-foreground leading-relaxed">{item.message}</p>
-                              {item.amount && (
+                              {item.amount != null && (
                                 <div className="mt-2 inline-flex items-center px-2 py-1 bg-muted rounded text-xs font-medium text-foreground">
-                                  ฿{item.amount.toLocaleString()}
+                                  {formatBaht(item.amount)}
                                 </div>
                               )}
                             </div>
@@ -406,7 +427,7 @@ export default function NotificationsPage() {
                           <div className="p-1 bg-success-muted rounded">
                             <Bell className="h-3.5 w-3.5 text-success" />
                           </div>
-                          <span className="text-sm font-medium text-success">
+                          <span className="text-sm font-medium text-foreground">
                             ทั่วไป ({grouped.low.length})
                           </span>
                         </div>
@@ -421,9 +442,9 @@ export default function NotificationsPage() {
                                 <span className="font-medium text-foreground text-sm">{item.title}</span>
                               </div>
                               <p className="text-xs text-muted-foreground leading-relaxed">{item.message}</p>
-                              {item.amount && (
+                              {item.amount != null && (
                                 <div className="mt-2 inline-flex items-center px-2 py-1 bg-muted rounded text-xs font-medium text-foreground">
-                                  ฿{item.amount.toLocaleString()}
+                                  {formatBaht(item.amount)}
                                 </div>
                               )}
                             </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState, type SetStateAction } from "react"
 import { Notification } from "@/components/ui/notification"
 
 type NotificationType = "success" | "error" | "info"
@@ -18,8 +18,16 @@ interface NotificationState {
  * ...
  * {notificationElement}
  */
-export function useNotification(duration = 3000) {
-  const [notification, setNotification] = useState<NotificationState | null>(null)
+export function useNotification(duration?: number) {
+  const [notification, setState] = useState<(NotificationState & { id: number }) | null>(null)
+  const sequence = useRef(0)
+  const setNotification = useCallback((value: SetStateAction<NotificationState | null>) => {
+    const id = ++sequence.current
+    setState(previous => {
+      const next = typeof value === "function" ? value(previous) : value
+      return next ? { ...next, id } : null
+    })
+  }, [])
 
   const dismiss = useCallback(() => setNotification(null), [])
 
@@ -30,7 +38,7 @@ export function useNotification(duration = 3000) {
   }
 
   const notificationElement = notification ? (
-    <Notification message={notification.message} type={notification.type} onClose={dismiss} duration={duration} />
+    <Notification key={notification.id} message={notification.message} type={notification.type} onClose={dismiss} duration={duration} />
   ) : null
 
   return { notify, dismiss, notification, setNotification, notificationElement }

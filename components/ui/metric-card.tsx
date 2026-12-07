@@ -83,7 +83,7 @@ export function MetricCard({
     <>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5">
-          <p className="truncate text-xs font-medium text-muted-foreground sm:text-sm">{label}</p>
+          <p className="text-pretty text-xs font-medium text-muted-foreground sm:text-sm">{label}</p>
           {hint && (
             <TooltipProvider delayDuration={150}>
               <Tooltip>
@@ -91,7 +91,7 @@ export function MetricCard({
                   <button
                     type="button"
                     aria-label={`คำอธิบาย ${label}`}
-                    className="rounded-full text-muted-foreground/70 transition-colors hover:text-foreground"
+                    className="action action-icon rounded-full text-muted-foreground transition-colors hover:text-foreground"
                   >
                     <Info className="h-3.5 w-3.5" />
                   </button>
@@ -104,7 +104,7 @@ export function MetricCard({
           )}
         </div>
         {Icon && (
-          <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", toneRing[tone])}>
+          <span className={cn("hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:flex", toneRing[tone])}>
             <Icon className="h-4 w-4" />
           </span>
         )}
@@ -113,7 +113,7 @@ export function MetricCard({
       {loading ? (
         <div className="mt-3 h-7 w-28 animate-pulse rounded-md bg-muted" />
       ) : (
-        <p className={cn("tabular mt-2 text-2xl font-semibold tracking-tight sm:text-[1.75rem]", toneValue[tone])}>
+        <p className={cn("tabular mt-2 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[1.75rem]", toneValue[tone])}>
           {value}
         </p>
       )}
@@ -164,7 +164,7 @@ export function MetricCard({
     <Wrapper
       onClick={onClick}
       className={cn(
-        "rounded-xl border border-border bg-card p-4 text-left shadow-card transition-colors sm:p-5",
+        "surface-card surface-padding text-left transition-colors",
         onClick && "hover:border-border-strong hover:bg-surface-raised",
         className,
       )}

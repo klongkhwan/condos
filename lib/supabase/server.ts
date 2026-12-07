@@ -35,3 +35,11 @@ export async function createSupabaseServerClient() {
     },
   })
 }
+
+/** Actions are public endpoints; verify the caller even when RLS is enabled. */
+export async function createAuthenticatedSupabaseClient() {
+  const client = await createSupabaseServerClient()
+  const { data: { user }, error } = await client.auth.getUser()
+  if (error || !user) throw new Error("กรุณาเข้าสู่ระบบอีกครั้ง")
+  return client
+}

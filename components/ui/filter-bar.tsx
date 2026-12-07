@@ -1,5 +1,7 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import type React from "react"
 import { useId } from "react"
 import { Search, SlidersHorizontal, X } from "lucide-react"
@@ -18,21 +20,21 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3 shadow-card sm:gap-3 sm:p-4",
+        "flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card surface-padding shadow-card sm:gap-3",
         className,
       )}
     >
       <SlidersHorizontal className="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" />
       {children}
       {onReset && (
-        <button
+        <Button variant="ghost"
           type="button"
           onClick={onReset}
-          className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="ml-auto inline-flex items-center gap-1 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
           ล้างตัวกรอง
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -54,7 +56,7 @@ export function FilterSelect({
   const id = useId()
 
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div className={cn("flex min-w-0 flex-1 basis-[calc(50%-0.25rem)] flex-col gap-1 sm:flex-none sm:basis-auto sm:flex-row sm:items-center sm:gap-2", className)}>
       <label htmlFor={id} className="whitespace-nowrap text-xs font-medium text-muted-foreground sm:text-sm">
         {label}
       </label>
@@ -62,7 +64,7 @@ export function FilterSelect({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-md border border-input bg-muted px-2 py-1.5 text-xs text-foreground transition-colors hover:border-border-strong focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring sm:px-3 sm:text-sm"
+        className="control min-w-0 hover:border-border-strong sm:px-3"
       >
         {children}
       </select>
@@ -84,7 +86,7 @@ export function FilterSearch({
   const id = useId()
 
   return (
-    <div className={cn("relative min-w-40 flex-1", className)}>
+    <div className={cn("relative min-w-0 flex-1 basis-full sm:min-w-40 sm:basis-auto", className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <input
         id={id}
@@ -93,7 +95,7 @@ export function FilterSearch({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full rounded-md border border-input bg-muted py-1.5 pl-8 pr-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground hover:border-border-strong focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring"
+        className="control w-full pl-8 pr-3 hover:border-border-strong"
       />
     </div>
   )

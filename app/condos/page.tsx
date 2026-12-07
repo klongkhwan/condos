@@ -1,10 +1,13 @@
 "use client";
 
+import { Button } from "@/components/ui/button"
+
 import type React from "react";
 import { useState } from "react";
 import { Plus, Edit, FileText, Upload, File, X, Eye, AlertCircle, Loader2, Building2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { MainLayout } from "@/components/layout/main-layout";
+import { QueryError } from "@/components/ui/query-error"
 import { fieldClass } from "@/components/ui/field";
 import { DataTable } from "@/components/ui/data-table";
 import { Modal } from "@/components/ui/modal";
@@ -32,6 +35,7 @@ import {
 } from "@/app/actions/condo-actions";
 
 import { NumericFormat } from "react-number-format";
+import { formatBaht } from "@/lib/utils"
 
 // Static data hoisted outside component to prevent recreation on every render
 // See: Vercel Best Practices - rendering-hoist-jsx
@@ -45,7 +49,7 @@ const CONDO_DOCUMENT_TYPES = [
 
 export default function CondosPage() {
   const { user } = useAuth();
-  const { condos, loading } = useCondos(user?.id);
+  const { condos, loading, error, refetch } = useCondos(user?.id);
   const { afterCondoChange, afterDocumentChange } = useDataInvalidation(user?.id);
 
 
@@ -64,7 +68,7 @@ export default function CondosPage() {
     name: string;
   } | null>(null);
 
-  
+
   const [editingCondo, setEditingCondo] = useState<Condo | null>(null);
 
   const {
@@ -109,7 +113,7 @@ export default function CondosPage() {
 
   const validateForm = () => {
     const errors: typeof formErrors = {};
-    
+
     if (!formData.name.trim()) {
       errors.name = "กรุณากรอกชื่อคอนโด";
     }
@@ -128,7 +132,7 @@ export default function CondosPage() {
     if (!formData.payment_due_date) {
       errors.payment_due_date = "กรุณากรอกวันที่ครบชำระ";
     }
-    
+
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -136,7 +140,7 @@ export default function CondosPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // Validate form before submitting
     if (!validateForm()) {
       return;
@@ -376,7 +380,7 @@ export default function CondosPage() {
       header: "ราคาซื้อ",
       render: (condo: Condo) =>
         condo.purchase_price
-          ? `฿${condo.purchase_price.toLocaleString()}`
+          ? `${formatBaht(condo.purchase_price)}`
           : "ไม่ระบุ",
     },
     {
@@ -385,7 +389,7 @@ export default function CondosPage() {
       render: (condo: Condo) =>
         condo.installment_amount !== undefined &&
         condo.installment_amount !== null
-          ? `฿${condo.installment_amount.toLocaleString()}`
+          ? `${formatBaht(condo.installment_amount)}`
           : "-",
     },
     {
@@ -397,20 +401,20 @@ export default function CondosPage() {
       header: "การดำเนินการ",
       render: (condo: Condo) => (
         <div className="flex space-x-2">
-          <button
-            onClick={() => handleEdit(condo)}
+          <Button variant="ghost" size="icon-sm" aria-label="แก้ไข"
+            type="button" onClick={() => handleEdit(condo)}
             className="text-info hover:text-info"
             title="แก้ไข"
           >
             <Edit className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => openFileModal(condo)}
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="แนบไฟล์"
+            type="button" onClick={() => openFileModal(condo)}
             className="text-success hover:text-success"
             title="แนบไฟล์"
           >
             <FileText className="h-4 w-4" />
-          </button>
+          </Button>
           {/* <button onClick={() => handleDelete(condo)} className="text-destructive hover:text-destructive" title="ปิดใช้งาน">
             <X className="h-4 w-4" />
           </button> */}
@@ -419,6 +423,8 @@ export default function CondosPage() {
     },
   ];
 
+
+  if (error) return <MainLayout><QueryError onRetry={refetch} /></MainLayout>
 
   return (
     <MainLayout>
@@ -431,13 +437,13 @@ export default function CondosPage() {
           description="จัดการคอนโดของคุณ"
           icon={Building2}
           actions={
-            <button
-              onClick={() => setIsModalOpen(true)}
-              className="flex items-center px-3 py-2 sm:px-4 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors text-sm"
+            <Button variant="default"
+              type="button" onClick={() => setIsModalOpen(true)}
+              className="flex items-center sm:px-4"
             >
               <Plus className="h-4 w-4 mr-1 sm:mr-2" />
               เพิ่มคอนโด
-            </button>
+            </Button>
           }
         />
 
@@ -472,10 +478,12 @@ export default function CondosPage() {
                     setFormData({ ...formData, name: e.target.value });
                     if (formErrors.name) setFormErrors({ ...formErrors, name: undefined });
                   }}
+                  aria-invalid={!!formErrors.name}
+                  aria-describedby={formErrors.name ? "condos-f1-error" : undefined}
                   className={fieldClass(!!formErrors.name)}
                 />
                 {formErrors.name && (
-                  <div className="flex items-center mt-1 text-destructive text-xs">
+                  <div id="condos-f1-error" className="flex items-center mt-1 text-destructive text-xs">
                     <AlertCircle className="w-3 h-3 mr-1" />
                     {formErrors.name}
                   </div>
@@ -510,11 +518,13 @@ export default function CondosPage() {
                   setFormData({ ...formData, address: e.target.value });
                   if (formErrors.address) setFormErrors({ ...formErrors, address: undefined });
                 }}
-                className={fieldClass(!!formErrors.address)}
+                aria-invalid={!!formErrors.address}
+                  aria-describedby={formErrors.address ? "condos-f3-error" : undefined}
+                  className={fieldClass(!!formErrors.address)}
                 rows={2}
               />
               {formErrors.address && (
-                <div className="flex items-center mt-1 text-destructive text-xs">
+                <div id="condos-f3-error" className="flex items-center mt-1 text-destructive text-xs">
                   <AlertCircle className="w-3 h-3 mr-1" />
                   {formErrors.address}
                 </div>
@@ -543,6 +553,7 @@ export default function CondosPage() {
                   ราคาซื้อ (บาท) <span className="text-destructive">*</span>
                 </label>
                 <NumericFormat
+                  id="condos-f5"
                   thousandSeparator=","
                   decimalScale={2}
                   allowNegative={false}
@@ -551,11 +562,13 @@ export default function CondosPage() {
                     setFormData({ ...formData, purchase_price: values.value });
                     if (formErrors.purchase_price) setFormErrors({ ...formErrors, purchase_price: undefined });
                   }}
+                  aria-invalid={!!formErrors.purchase_price}
+                  aria-describedby={formErrors.purchase_price ? "condos-f5-error" : undefined}
                   className={fieldClass(!!formErrors.purchase_price)}
                   placeholder="0.00"
                 />
                 {formErrors.purchase_price && (
-                  <div className="flex items-center mt-1 text-destructive text-xs">
+                  <div id="condos-f5-error" className="flex items-center mt-1 text-destructive text-xs">
                     <AlertCircle className="w-3 h-3 mr-1" />
                     {formErrors.purchase_price}
                   </div>
@@ -572,14 +585,14 @@ export default function CondosPage() {
                         const month = String(date.getMonth() + 1).padStart(2, '0')
                         const day = String(date.getDate()).padStart(2, '0')
                         const formattedDate = `${year}-${month}-${day}`
-                        setFormData({ 
-                            ...formData, 
+                        setFormData({
+                            ...formData,
                             purchase_date: formattedDate
                         });
                     } else {
-                        setFormData({ 
-                            ...formData, 
-                            purchase_date: '' 
+                        setFormData({
+                            ...formData,
+                            purchase_date: ''
                         });
                     }
                     if (formErrors.purchase_date) setFormErrors({ ...formErrors, purchase_date: undefined });
@@ -589,10 +602,10 @@ export default function CondosPage() {
                 />
               </div>
               <div>
-                <label htmlFor="condos-f5" className="block text-sm font-medium text-foreground mb-1">
+                <label htmlFor="condos-area" className="block text-sm font-medium text-foreground mb-1">
                   ขนาดพื้นที่ (ตร.ม.)
                 </label>
-                <input id="condos-f5"
+                <input id="condos-area"
                   type="number"
                   min="0"
                   value={formData.area || ""}
@@ -626,6 +639,7 @@ export default function CondosPage() {
                   thousandSeparator=","
                   decimalScale={2}
                   allowNegative={false}
+                  id="condos-f7"
                   value={formData.installment_amount}
                   onValueChange={(values) => {
                     setFormData({
@@ -634,21 +648,23 @@ export default function CondosPage() {
                     });
                     if (formErrors.installment_amount) setFormErrors({ ...formErrors, installment_amount: undefined });
                   }}
+                  aria-invalid={!!formErrors.installment_amount}
+                  aria-describedby={formErrors.installment_amount ? "condos-f7-error" : undefined}
                   className={fieldClass(!!formErrors.installment_amount)}
                   placeholder="0.00"
                 />
                 {formErrors.installment_amount && (
-                  <div className="flex items-center mt-1 text-destructive text-xs">
+                  <div id="condos-f7-error" className="flex items-center mt-1 text-destructive text-xs">
                     <AlertCircle className="w-3 h-3 mr-1" />
                     {formErrors.installment_amount}
                   </div>
                 )}
               </div>
               <div>
-                <label htmlFor="condos-f7" className="block text-sm font-medium text-foreground mb-1">
+                <label htmlFor="condos-payment-day" className="block text-sm font-medium text-foreground mb-1">
                   วันที่ครบชำระรายเดือน <span className="text-destructive">*</span>
                 </label>
-                <input id="condos-f7"
+                <input id="condos-payment-day"
                   type="text"
                   maxLength={20}
                   value={formData.payment_due_date || ""}
@@ -659,11 +675,13 @@ export default function CondosPage() {
                     });
                     if (formErrors.payment_due_date) setFormErrors({ ...formErrors, payment_due_date: undefined });
                   }}
+                  aria-invalid={!!formErrors.payment_due_date}
+                  aria-describedby={formErrors.payment_due_date ? "condos-payment-day-error" : undefined}
                   className={fieldClass(!!formErrors.payment_due_date)}
                   placeholder="ระบุวันครบชำระ"
                 />
                 {formErrors.payment_due_date && (
-                  <div className="flex items-center mt-1 text-destructive text-xs">
+                  <div id="condos-payment-day-error" className="flex items-center mt-1 text-destructive text-xs">
                     <AlertCircle className="w-3 h-3 mr-1" />
                     {formErrors.payment_due_date}
                   </div>
@@ -688,19 +706,19 @@ export default function CondosPage() {
             </div>
 
             <div className="flex justify-end space-x-3 pt-4">
-              <button
+              <Button variant="outline"
                 type="button"
                 onClick={resetForm}
-                disabled={isSaving}
-                className="px-4 py-2 border border-destructive text-destructive rounded-lg hover:bg-destructive/90 hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={isSaving} aria-busy={isSaving}
+
               >
                 ยกเลิก
-              </button>
+              </Button>
 
-              <button
+              <Button variant="default"
                 type="submit"
-                disabled={isSaving}
-                className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+                disabled={isSaving} aria-busy={isSaving}
+                className="flex items-center"
               >
                 {isSaving ? (
                   <>
@@ -710,7 +728,7 @@ export default function CondosPage() {
                 ) : (
                   "บันทึก"
                 )}
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>
@@ -767,7 +785,7 @@ export default function CondosPage() {
             />
 
             <div className="flex justify-end space-x-3 pt-4">
-              <button
+              <Button variant="outline"
                 type="button"
                 onClick={() => {
                   setIsFileModalOpen(false);
@@ -775,13 +793,12 @@ export default function CondosPage() {
                   setUploadedFiles([]);
                   setDocumentType("");
                 }}
-                className="px-4 py-2 border border-destructive text-destructive rounded-lg hover:bg-destructive/90 hover:text-foreground transition-colors"
+
               >
                 ยกเลิก
-              </button>
-              <button
-                onClick={handleFileSubmit}
-                className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              </Button>
+              <Button variant="default"
+                type="button" onClick={handleFileSubmit}
                 disabled={
                   uploadedFiles.length === 0 || !documentType || isUploading
                 }
@@ -789,7 +806,7 @@ export default function CondosPage() {
                 {isUploading
                   ? "กำลังอัปโหลด..."
                   : `บันทึก (${uploadedFiles.length})`}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
@@ -813,7 +830,7 @@ export default function CondosPage() {
           loadingText="กำลังลบ..."
         />
 
-        
+
         {/* Delete Condo Confirmation Modal (ถ้าจะใช้ ให้เอาคอมเมนต์ออก) */}
         {/*
         <ConfirmationModal

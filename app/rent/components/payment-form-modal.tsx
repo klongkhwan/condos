@@ -32,6 +32,7 @@ export function PaymentFormModal({
       onClose={editor.close}
       title={selectedPayment ? "แก้ไขรายการค่าเช่า" : "เพิ่มรายการค่าเช่า"}
       size="lg"
+      dismissible={!isBusy}
     >
       <form onSubmit={editor.handleSubmit} className="space-y-3">
         <SelectField
@@ -101,6 +102,7 @@ export function PaymentFormModal({
             id="paid_date"
             label="วันที่ชำระ"
             required={formData.status === "paid"}
+            disabled={formData.status !== "paid"}
             value={toDateValue(formData.paid_date)}
             onChange={(date) => editor.setField("paid_date", toISODateString(date))}
             error={formErrors.paid_date}

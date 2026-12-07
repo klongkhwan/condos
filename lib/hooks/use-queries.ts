@@ -4,13 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   condoService,
   tenantService,
-  rentPaymentService,
-  incomeService,
-  expenseService,
   documentService,
   type GetOptions,
 } from "../database";
 import { supabase } from "@/lib/supabase";
+import { bangkokToday, paymentStatusOnDate } from "@/lib/payment-validation";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import type {
   Condo,
   Tenant,
@@ -47,39 +46,35 @@ async function fetchCondos(userId?: string): Promise<Condo[]> {
 async function fetchTenants(userId?: string): Promise<Tenant[]> {
   if (!userId) return [];
 
-  const { data: condos, error: condoError } = await supabase
-    .from("condos")
-    .select("id")
-    .eq("user_id", userId);
-
-  if (condoError) throw condoError;
-  if (!condos || condos.length === 0) return [];
-
-  const condoIds = condos.map((c) => c.id);
-
-  const { data, error: tenantError } = await supabase
-    .from("tenants")
-    .select(`*, condo:condos(*)`)
-    .in("condo_id", condoIds)
-    .order("created_at", { ascending: false });
-
-  if (tenantError) throw tenantError;
-  return data || [];
+  return fetchAllRows<Tenant>((from, to) =>
+    supabase
+      .from("tenants")
+      .select(`*, condo:condos!inner(*)`)
+      .eq("condo.user_id", userId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 async function fetchPayments(userId?: string): Promise<RentPayment[]> {
   if (!userId) return [];
 
-  // Update overdue payments on load
-  await rentPaymentService.updateOverduePayments();
-
-  const allPayments = await rentPaymentService.getAll();
-
-  const userCondos = await condoService.getByUserId(userId);
-  const userCondoIds = userCondos.map((c) => c.id);
-  return allPayments.filter(
-    (p) => p.tenant?.condo_id && userCondoIds.includes(p.tenant.condo_id),
+  const data = await fetchAllRows<RentPayment>((from, to) =>
+    supabase
+      .from("rent_payments")
+      .select(`*, tenant:tenants!inner(*, condo:condos!inner(*))`)
+      .eq("tenant.condo.user_id", userId)
+      .order("due_date", { ascending: false })
+      .order("id")
+      .range(from, to),
   );
+  // Reading a page must not write to every user's payment records.
+  const today = bangkokToday();
+  return data.map((payment) => ({
+    ...payment,
+    status: paymentStatusOnDate(payment.status, payment.due_date, today),
+  }));
 }
 
 async function fetchFinancialRecords(userId?: string): Promise<{
@@ -88,45 +83,35 @@ async function fetchFinancialRecords(userId?: string): Promise<{
 }> {
   if (!userId) return { incomeRecords: [], expenseRecords: [] };
 
-  const [allIncomeData, allExpenseData] = await Promise.all([
-    incomeService.getAll(),
-    expenseService.getAll(),
+  const [incomeRecords, expenseRecords] = await Promise.all([
+    fetchAllRows<IncomeRecord>((from, to) =>
+      supabase.from("income_records")
+        .select(`*, condo:condos!inner(*), tenant:tenants(*)`)
+        .eq("condo.user_id", userId).order("date", { ascending: false })
+        .order("id").range(from, to),
+    ),
+    fetchAllRows<ExpenseRecord>((from, to) =>
+      supabase.from("expense_records")
+        .select(`*, condo:condos!inner(*), tenant:tenants(*)`)
+        .eq("condo.user_id", userId).order("date", { ascending: false })
+        .order("id").range(from, to),
+    ),
   ]);
-
-  const userCondos = await condoService.getByUserId(userId);
-  const userCondoIds = userCondos.map((c) => c.id);
-
-  return {
-    incomeRecords: allIncomeData.filter((r) =>
-      userCondoIds.includes(r.condo_id),
-    ),
-    expenseRecords: allExpenseData.filter((r) =>
-      userCondoIds.includes(r.condo_id),
-    ),
-  };
+  return { incomeRecords, expenseRecords };
 }
 
 async function fetchTenantHistory(userId?: string): Promise<TenantHistory[]> {
   if (!userId) return [];
 
-  const { data: condos, error: condoError } = await supabase
-    .from("condos")
-    .select("id")
-    .eq("user_id", userId);
-
-  if (condoError) throw condoError;
-  if (!condos || condos.length === 0) return [];
-
-  const condoIds = condos.map((c) => c.id);
-
-  const { data, error: historyError } = await supabase
-    .from("tenant_history")
-    .select(`*, condo:condos(*)`)
-    .in("condo_id", condoIds)
-    .order("moved_out_at", { ascending: false });
-
-  if (historyError) throw historyError;
-  return data || [];
+  return fetchAllRows<TenantHistory>((from, to) =>
+    supabase
+      .from("tenant_history")
+      .select(`*, condo:condos!inner(*)`)
+      .eq("condo.user_id", userId)
+      .order("moved_out_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 async function fetchNotificationSummaries(
@@ -355,6 +340,8 @@ export function useDocuments(filters: DocumentFilters = {}) {
     queryFn: () => fetchDocuments(filters),
     enabled: hasTarget,
     staleTime: 1 * 60 * 1000, // 1 minute
+    // Signed file links expire after an hour; renew them while the page stays open.
+    refetchInterval: 45 * 60 * 1000,
   });
 
   return {

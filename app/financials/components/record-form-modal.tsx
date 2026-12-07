@@ -146,6 +146,7 @@ function RecordTypeButton({
     <button
       type="button"
       onClick={() => onClick(type)}
+      aria-pressed={active}
       className={`flex flex-col items-center justify-center p-3 rounded-lg border-2 transition-all duration-200 ${
         active
           ? activeClass

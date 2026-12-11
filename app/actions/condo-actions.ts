@@ -11,7 +11,6 @@ export type ActionResult = {
 
 export async function createCondoAction(condoData: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Creating condo:", condoData);
     const supabaseServer = await createSupabaseServerClient();
 
     const { data, error } = await supabaseServer
@@ -35,7 +34,6 @@ export async function createCondoAction(condoData: any): Promise<ActionResult> {
 
 export async function updateCondoAction(id: string, updates: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Updating condo:", id, updates);
     const supabaseServer = await createSupabaseServerClient();
 
     const { data, error } = await supabaseServer

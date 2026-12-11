@@ -13,7 +13,6 @@ export type ActionResult = {
 
 export async function createIncomeAction(incomeData: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Creating income:", incomeData);
 
     const supabaseServer = await createSupabaseServerClient();
     const { data, error } = await supabaseServer
@@ -38,7 +37,6 @@ export async function createIncomeAction(incomeData: any): Promise<ActionResult>
 
 export async function updateIncomeAction(id: string, updates: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Updating income:", id, updates);
 
     const supabaseServer = await createSupabaseServerClient();
     const { data, error } = await supabaseServer
@@ -90,7 +88,6 @@ export async function deleteIncomeAction(id: string): Promise<ActionResult> {
 
 export async function createExpenseAction(expenseData: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Creating expense:", expenseData);
 
     const supabaseServer = await createSupabaseServerClient();
     const { data, error } = await supabaseServer
@@ -115,7 +112,6 @@ export async function createExpenseAction(expenseData: any): Promise<ActionResul
 
 export async function updateExpenseAction(id: string, updates: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Updating expense:", id, updates);
 
     const supabaseServer = await createSupabaseServerClient();
     const { data, error } = await supabaseServer

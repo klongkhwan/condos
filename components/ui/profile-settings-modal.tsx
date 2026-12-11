@@ -29,6 +29,12 @@ export function ProfileSettingsModal({ isOpen, onClose, currentUser, onUpdateSuc
   const [loading, setLoading] = useState(false)
   const [notification, setNotification] = useState<{ message: string; type: "success" | "error" } | null>(null)
 
+  // Free the in-memory copy of a picked picture when it is replaced or the modal unmounts.
+  useEffect(() => {
+    if (!profilePicturePreview?.startsWith("blob:")) return
+    return () => URL.revokeObjectURL(profilePicturePreview)
+  }, [profilePicturePreview])
+
   useEffect(() => {
     if (currentUser) {
       setFullName(currentUser.full_name)

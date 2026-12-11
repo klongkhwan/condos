@@ -150,16 +150,17 @@ export default function CondosPage() {
     const condoData = {
       ...formData,
       user_id: user?.id || "",
+      // null (not undefined, which JSON drops) so clearing a field on edit is saved.
       purchase_price: formData.purchase_price
         ? parseFloat(formData.purchase_price)
-        : undefined,
-      area: formData.area ? parseFloat(formData.area) : undefined,
+        : null,
+      area: formData.area ? parseFloat(formData.area) : null,
       loan_term: formData.loan_term
         ? parseFloat(formData.loan_term)
-        : undefined,
+        : null,
       installment_amount: formData.installment_amount
         ? parseFloat(formData.installment_amount)
-        : undefined,
+        : null,
       is_active: true,
     };
 
@@ -298,6 +299,7 @@ export default function CondosPage() {
     if (!selectedCondo) return;
 
     setIsUploading(true);
+    let uploadedCount = 0;
     try {
       for (const file of uploadedFiles) {
         const formData = new FormData();
@@ -309,6 +311,7 @@ export default function CondosPage() {
         if (!result.success) {
           throw new Error(result.message);
         }
+        uploadedCount++;
       }
       setNotification({ message: `บันทึกสำเร็จ`, type: "success" });
       setUploadedFiles([]);
@@ -317,8 +320,13 @@ export default function CondosPage() {
       afterDocumentChange();
     } catch (error: any) {
       console.error("Error uploading files:", error);
+      // Keep only the files that did not upload, so "retry" does not save duplicates.
+      if (uploadedCount > 0) {
+        setUploadedFiles((prev) => prev.slice(uploadedCount));
+        afterDocumentChange();
+      }
       setNotification({
-        message: `เกิดข้อผิดพลาดในการอัปโหลดไฟล์: ${error.message}`,
+        message: `เกิดข้อผิดพลาดในการอัปโหลดไฟล์: ${error.message}${uploadedCount > 0 ? ` (อัปโหลดสำเร็จแล้ว ${uploadedCount} ไฟล์)` : ""}`,
         type: "error",
       });
     } finally {

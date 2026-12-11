@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { checkAndGenerateNotifications } from "@/lib/notifications";
+
+function bearerMatches(header: string | null, secret: string): boolean {
+  const a = Buffer.from(header ?? "");
+  const b = Buffer.from(`Bearer ${secret}`);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
  * API endpoint สำหรับตรวจสอบและสร้าง notifications
@@ -19,7 +26,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Notification cron is not configured" }, { status: 503 });
     }
     
-    if (authHeader !== `Bearer ${cronSecret}`) {
+    if (!bearerMatches(authHeader, cronSecret)) {
       console.log("[Cron] Unauthorized request");
       return NextResponse.json(
         { success: false, error: "Unauthorized" },

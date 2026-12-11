@@ -113,7 +113,7 @@ export function useFinancialForm({
         category: record.category || "",
       })
     } else {
-      const defaultCondoId = condos.length > 0 ? condos[0].id : ""
+      const defaultCondoId = (condos.find((c) => c.is_active) ?? condos[0])?.id ?? ""
       setEditingRecord(null)
       setFormData({
         ...EMPTY_FORM,

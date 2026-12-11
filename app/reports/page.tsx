@@ -208,8 +208,11 @@ export default function ReportsPage() {
   const netIncome = totalIncome - totalExpenses
 
   // Installment vs Rent Analysis - เงินออกเพิ่มต่อเดือน
+  // Only condos still in use pay an installment; deactivated ones are hidden elsewhere.
+  const activeCondos = useMemo(() => condos.filter((c) => c.is_active), [condos])
+
   const installmentAnalysis = useMemo(() => {
-    return condos.map((condo) => {
+    return activeCondos.map((condo) => {
       const activeTenant = tenants.find(
         (t) => t.condo_id === condo.id && t.is_active
       );
@@ -228,7 +231,7 @@ export default function ReportsPage() {
         tenantName: activeTenant?.full_name || "-",
       };
     });
-  }, [condos, tenants]);
+  }, [activeCondos, tenants]);
 
   // Summary totals
   const totalInstallment = installmentAnalysis.reduce((sum, item) => sum + item.installment, 0);
@@ -237,7 +240,10 @@ export default function ReportsPage() {
 
   // ผลประกอบการรายห้องในช่วงที่เลือก
   const roomRows = useMemo(() => {
-    const scoped = selectedCondoFilter === "all" ? condos : condos.filter((c) => c.id === selectedCondoFilter)
+    // A deactivated condo stays in the table only while the period still has its records.
+    const withRecords = new Set([...filteredFinancialRecords.income, ...filteredFinancialRecords.expense].map((r) => r.condo_id))
+    const scoped = (selectedCondoFilter === "all" ? condos : condos.filter((c) => c.id === selectedCondoFilter))
+      .filter((c) => c.is_active || withRecords.has(c.id))
     const rows = buildRoomPerformance(scoped, tenants, filteredFinancialRecords.income, filteredFinancialRecords.expense)
     return rows.sort((a, b) => (b[roomSort] ?? -Infinity) - (a[roomSort] ?? -Infinity))
   }, [condos, tenants, filteredFinancialRecords.income, filteredFinancialRecords.expense, selectedCondoFilter, roomSort])

@@ -65,6 +65,12 @@ export async function uploadDocument(formData: FormData): Promise<UploadDocument
   if (!isUuid(incomeId))  incomeId  = null
   if (!isUuid(expenseId)) expenseId = null
 
+  // An invalid income/expense id must not fall through to "records/null" and
+  // leave a document row with no owner reference (invisible under RLS).
+  if (!paymentId && !incomeId && !expenseId && !condoId && !tenantId && !recordId) {
+    return { success: false, message: "รหัสอ้างอิงเอกสารไม่ถูกต้อง" }
+  }
+
   // 2) ไม่ให้มีทั้ง incomeId และ expenseId พร้อมกัน (เลือกอันเดียว)
   if (incomeId && expenseId) {
     // ให้ income มาก่อน

@@ -37,7 +37,8 @@ export async function updateUserProfile(formData: FormData): Promise<UpdateProfi
 
     // Handle profile picture upload
     if (profilePictureFile && profilePictureFile.size > 0) {
-      const fileExtension = profilePictureFile.name.split(".").pop()
+      // Name the file after its checked type, not the user's file name ("x.html").
+      const fileExtension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as Record<string, string>)[profilePictureFile.type]
       const uniqueFileName = `${userId}-${uuidv4()}.${fileExtension}`
       const filePath = `profile-pictures/${uniqueFileName}` // Store in a 'profile-pictures' folder
 
@@ -45,6 +46,7 @@ export async function updateUserProfile(formData: FormData): Promise<UpdateProfi
         .from("documents") // Using the existing 'documents' bucket, but in a specific folder
         .upload(filePath, profilePictureFile, {
           cacheControl: "3600",
+          contentType: profilePictureFile.type,
           upsert: true, // Allow overwriting if file name is the same (though UUID makes it unique)
         })
 

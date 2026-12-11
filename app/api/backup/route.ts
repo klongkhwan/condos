@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import {
   createAndUploadBackup,
   listBackups,
@@ -10,12 +11,23 @@ import {
 // Secret key for API authorization
 const BACKUP_SECRET_KEY = process.env.BACKUP_SECRET_KEY;
 
+/** Constant-time comparison so the secret cannot be guessed byte by byte from timings. */
+function secretMatches(provided: string | null, expected: string): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /**
  * GET /api/backup
  * Trigger a backup and return the result
  * 
+ * Authorization: header "Authorization: Bearer <BACKUP_SECRET_KEY>" (preferred, keeps the
+ * secret out of access logs) or the legacy query param secret_key.
+ *
  * Query params:
- * - secret_key: Required for authorization
+ * - secret_key: Legacy authorization (still accepted)
  * - list: If "true", returns list of existing backups
  * - cleanup: If "true", deletes old backups (keeps latest 7)
  * - include_storage: If "false", skip storage files (default: true)
@@ -24,7 +36,10 @@ const BACKUP_SECRET_KEY = process.env.BACKUP_SECRET_KEY;
  */
 export async function GET(request: NextRequest) {
   // Check authorization
-  const secretKey = request.nextUrl.searchParams.get("secret_key");
+  const authHeader = request.headers.get("authorization");
+  const secretKey = authHeader?.startsWith("Bearer ")
+    ? authHeader.slice("Bearer ".length)
+    : request.nextUrl.searchParams.get("secret_key");
   
   if (!BACKUP_SECRET_KEY) {
     return NextResponse.json(
@@ -33,7 +48,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (secretKey !== BACKUP_SECRET_KEY) {
+  if (!secretMatches(secretKey, BACKUP_SECRET_KEY)) {
     return NextResponse.json(
       { error: "Unauthorized. Invalid or missing secret_key." },
       { status: 401 }
@@ -110,8 +125,10 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Normal backup (with optional email)
-    const result = await createAndUploadBackup({ includeStorage });
+    // Normal backup (with optional email). Export once and reuse it for the email
+    // instead of reading every table a second time.
+    const tableData = await exportAllTables();
+    const result = await createAndUploadBackup({ includeStorage, tableData });
 
     if (result.success) {
       const cleanedUp = await cleanupOldBackups(7);
@@ -121,9 +138,6 @@ export async function GET(request: NextRequest) {
 
       // Send email if requested
       if (sendEmail && result.stats) {
-        // For email, we need to get the file content
-        // Since we just created the backup, export tables again for email
-        const tableData = await exportAllTables();
         const backupData = {
           timestamp: new Date().toISOString(),
           tables: tableData,

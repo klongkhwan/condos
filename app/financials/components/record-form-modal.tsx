@@ -52,7 +52,7 @@ export function RecordFormModal({ form, condos }: { form: FormState; condos: Con
           onChange={(event) => form.setCondo(event.target.value)}
         >
           <option value="">เลือกคอนโด</option>
-          {condos.map((condo) => (
+          {condos.filter((condo) => condo.is_active || condo.id === formData.condo_id).map((condo) => (
             <option key={condo.id} value={condo.id}>
               {condo.name} ({condo.room_number})
             </option>

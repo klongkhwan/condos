@@ -1,7 +1,8 @@
 import { supabaseAdmin } from "./supabase";
 import archiver from "archiver";
-import { Readable, PassThrough } from "stream";
+import { PassThrough } from "stream";
 import nodemailer from "nodemailer";
+import { fetchAllRows } from "./fetch-all-rows";
 
 // Email configuration
 const EMAIL_CONFIG = {
@@ -24,8 +25,12 @@ const TABLES = [
   "tenant_history",
   "documents",
   "notifications",
+  "notification_summaries",
   "personal_finances",
 ];
+
+// Storage list() returns at most this many entries per call; page with offset.
+const STORAGE_PAGE_SIZE = 1000;
 
 export interface BackupResult {
   success: boolean;
@@ -42,9 +47,11 @@ export interface BackupResult {
 
 export interface BackupOptions {
   includeStorage?: boolean; // default: true
+  /** Already-exported tables, so a caller that also emails them reads the database once. */
+  tableData?: TableData;
 }
 
-interface TableData {
+export interface TableData {
   [key: string]: unknown[];
 }
 
@@ -60,16 +67,11 @@ export async function exportAllTables(): Promise<TableData> {
 
   for (const table of TABLES) {
     try {
-      const { data: tableData, error } = await supabaseAdmin
-        .from(table)
-        .select("*");
-
-      if (error) {
-        console.error(`Error exporting table ${table}:`, error);
-        data[table] = [];
-      } else {
-        data[table] = tableData || [];
-      }
+      // A single select stops at the API row cap (1,000) without an error, which
+      // silently produced incomplete backups; read every page instead.
+      data[table] = await fetchAllRows<unknown>((from, to) =>
+        supabaseAdmin!.from(table).select("*").order("id").range(from, to),
+      );
     } catch (err) {
       console.error(`Failed to export table ${table}:`, err);
       data[table] = [];
@@ -93,29 +95,7 @@ export async function listStorageFiles(): Promise<
 
   for (const bucket of STORAGE_BUCKETS) {
     try {
-      const { data, error } = await supabaseAdmin.storage.from(bucket).list("", {
-        limit: 1000,
-        sortBy: { column: "name", order: "asc" },
-      });
-
-      if (error) {
-        console.error(`Error listing bucket ${bucket}:`, error);
-        continue;
-      }
-
-      if (data) {
-        // Recursively list folders
-        for (const item of data) {
-          if (item.id) {
-            // It's a file
-            files.push({ bucket, path: item.name });
-          } else {
-            // It's a folder, list its contents
-            const folderFiles = await listFolderRecursive(bucket, item.name);
-            files.push(...folderFiles);
-          }
-        }
-      }
+      files.push(...(await listFolderRecursive(bucket, "")));
     } catch (err) {
       console.error(`Failed to list bucket ${bucket}:`, err);
     }
@@ -136,22 +116,30 @@ async function listFolderRecursive(
   const files: { bucket: string; path: string }[] = [];
 
   try {
-    const { data, error } = await supabaseAdmin.storage
-      .from(bucket)
-      .list(folderPath, {
-        limit: 1000,
-      });
+    for (let offset = 0; ; offset += STORAGE_PAGE_SIZE) {
+      const { data, error } = await supabaseAdmin.storage
+        .from(bucket)
+        .list(folderPath, {
+          limit: STORAGE_PAGE_SIZE,
+          offset,
+          sortBy: { column: "name", order: "asc" },
+        });
 
-    if (error || !data) return files;
-
-    for (const item of data) {
-      const fullPath = `${folderPath}/${item.name}`;
-      if (item.id) {
-        files.push({ bucket, path: fullPath });
-      } else {
-        const subFiles = await listFolderRecursive(bucket, fullPath);
-        files.push(...subFiles);
+      if (error) {
+        console.error(`Error listing ${bucket}/${folderPath}:`, error);
+        break;
       }
+      if (!data) break;
+
+      for (const item of data) {
+        const fullPath = folderPath ? `${folderPath}/${item.name}` : item.name;
+        if (item.id) {
+          files.push({ bucket, path: fullPath });
+        } else {
+          files.push(...(await listFolderRecursive(bucket, fullPath)));
+        }
+      }
+      if (data.length < STORAGE_PAGE_SIZE) break;
     }
   } catch (err) {
     console.error(`Failed to list folder ${folderPath}:`, err);
@@ -213,7 +201,7 @@ export async function createAndUploadBackup(
   try {
     // Export all tables
     console.log("[Backup] Exporting database tables...");
-    const tableData = await exportAllTables();
+    const tableData = options.tableData ?? (await exportAllTables());
 
     // Get total record count
     let totalRecords = 0;
@@ -350,16 +338,17 @@ export async function createAndUploadBackup(
       console.log(`[Backup] Downloaded ${fileCount} files, skipped ${skippedCount} failed`);
     }
 
-    // Finalize the archive
+    // Finalize the archive. Listen for the end before finalizing: the stream can
+    // finish while finalize() is still being awaited, and a listener attached
+    // afterwards would never fire, leaving the backup hanging until timeout.
     console.log("[Backup] Finalizing ZIP...");
-    await archive.finalize();
-
-    // Wait for all data to be collected
-    await new Promise<void>((resolve, reject) => {
+    const archiveDone = new Promise<void>((resolve, reject) => {
       passthrough.on("end", resolve);
       passthrough.on("error", reject);
       archive.on("error", reject);
     });
+    await archive.finalize();
+    await archiveDone;
 
     // Combine all chunks into a single buffer
     const zipBuffer = Buffer.concat(chunks);
@@ -423,7 +412,8 @@ export async function listBackups(): Promise<
     if (error || !data) return [];
 
     return data
-      .filter((item) => item.name.endsWith(".zip"))
+      // JSON backups (include_storage=false) count too, or they pile up forever.
+      .filter((item) => item.name.endsWith(".zip") || item.name.endsWith(".json"))
       .map((item) => ({
         name: item.name,
         created_at: item.created_at || "",

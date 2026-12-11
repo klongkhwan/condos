@@ -21,7 +21,7 @@ import {
   Wallet,
 } from "lucide-react"
 import Link from "next/link"
-import { addDays, differenceInDays, format } from "date-fns"
+import { addDays, format } from "date-fns"
 import { th } from "date-fns/locale"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -45,6 +45,7 @@ import {
 } from "@/lib/chart-theme"
 import { cn } from "@/lib/utils"
 import { daysUntil } from "@/lib/date-utils"
+import { bangkokToday } from "@/lib/payment-validation"
 import { EXPIRY_WARNING_DAYS } from "@/app/tenants/constants"
 
 /** ข้อความและสีของจำนวนวันคงเหลือของสัญญา ใช้เกณฑ์เดียวกับหน้าผู้เช่า */
@@ -73,7 +74,9 @@ export default function DashboardPage() {
   const [paymentTab, setPaymentTab] = useState<PaymentTab>("outstanding")
   const [activeStatus, setActiveStatus] = useState<string | null>(null)
 
-  const { condos, loading: condosLoading, error: condosError } = useCondos(user?.id)
+  const { condos: allCondos, loading: condosLoading, error: condosError } = useCondos(user?.id)
+  // Deactivated condos are hidden on the condos page; they must not count as rooms here either.
+  const condos = useMemo(() => allCondos.filter((c) => c.is_active), [allCondos])
   const { tenants, loading: tenantsLoading, error: tenantsError } = useTenants(user?.id)
   const { payments, loading: paymentsLoading, error: paymentsError } = useRentPayments(user?.id)
   const { incomeRecords, expenseRecords, loading: financialsLoading, error: financialsError } = useFinancialRecords(user?.id)
@@ -189,30 +192,33 @@ export default function DashboardPage() {
     [tenants],
   )
 
-  const roomStatus = useMemo(
-    () =>
-      condos.map((condo) => {
-        const tenant = tenants.find((t) => t.condo_id === condo.id && t.is_active)
-        const payment = tenant ? currentMonthPayments.find((p) => p.tenant_id === tenant.id) : undefined
+  const roomStatus = useMemo(() => {
+    const activeTenantByCondo = new Map<string, (typeof tenants)[number]>()
+    for (const t of tenants) if (t.is_active && !activeTenantByCondo.has(t.condo_id)) activeTenantByCondo.set(t.condo_id, t)
+    const paymentByTenant = new Map<string, (typeof currentMonthPayments)[number]>()
+    for (const p of currentMonthPayments) if (!paymentByTenant.has(p.tenant_id)) paymentByTenant.set(p.tenant_id, p)
+    return condos.map((condo) => {
+        const tenant = activeTenantByCondo.get(condo.id)
+        const payment = tenant ? paymentByTenant.get(tenant.id) : undefined
         return {
           condo,
           tenant,
           payment,
           daysLeft: tenant?.rental_end ? daysUntil(tenant.rental_end) : undefined,
         }
-      }),
-    [condos, tenants, currentMonthPayments],
-  )
+      })
+  }, [condos, tenants, currentMonthPayments])
 
   const upcomingPayments = useMemo(() => {
-    const today = new Date()
-    const horizon = addDays(today, 7)
+    // Compare calendar dates: a payment due today stays listed all day, not only until 07:00.
+    const today = bangkokToday()
+    const horizon = bangkokToday(addDays(new Date(), 7))
 
     return payments
       .filter((p) => {
         if (p.status === "paid") return false
-        const dueDate = new Date(p.due_date)
-        return dueDate >= today && dueDate <= horizon
+        const due = p.due_date.slice(0, 10)
+        return due >= today && due <= horizon
       })
       .sort((a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime())
       .slice(0, 6)
@@ -665,8 +671,7 @@ export default function DashboardPage() {
               <ul className="divide-y divide-border">
                 {upcomingPayments.slice(0, LIST_LIMIT).map((payment: any) => {
                   const tenant = payment.tenant
-                  const dueDate = new Date(payment.due_date)
-                  const daysLeft = differenceInDays(dueDate, new Date())
+                  const daysLeft = daysUntil(payment.due_date)
                   return (
                     <li key={payment.id} className="flex items-center justify-between gap-3 py-2.5">
                       <div className="min-w-0">

@@ -11,7 +11,6 @@ export type ActionResult = {
 
 export async function createTenantAction(tenantData: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Creating tenant:", tenantData);
     const supabaseServer = await createSupabaseServerClient();
 
     const { data, error } = await supabaseServer
@@ -35,7 +34,6 @@ export async function createTenantAction(tenantData: any): Promise<ActionResult>
 
 export async function updateTenantAction(id: string, updates: any): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Updating tenant:", id, updates);
     const supabaseServer = await createSupabaseServerClient();
 
     const { data, error } = await supabaseServer
@@ -68,11 +66,10 @@ export async function endTenantContractAction(
   }
 ): Promise<ActionResult> {
   try {
-    console.log("[Server Action] Ending contract for tenant:", tenantId, endData);
     const supabaseServer = await createSupabaseServerClient();
 
     // 1. Create History Record
-    const { error: historyError } = await supabaseServer
+    const { data: history, error: historyError } = await supabaseServer
       .from("tenant_history")
       .insert([
         {
@@ -89,7 +86,9 @@ export async function endTenantContractAction(
           notes: endData.notes,
           moved_out_at: endData.actual_end_date,
         },
-      ]);
+      ])
+      .select("id")
+      .single();
 
     if (historyError) {
       console.error("[Server Action] Error creating tenant history:", historyError);
@@ -111,8 +110,12 @@ export async function endTenantContractAction(
 
     if (updateError) {
        console.error("[Server Action] Error updating tenant status:", updateError);
-       // Note: History created but tenant not updated. Ideally should be transacton but Supabase client doesn't support easy transactions yet without RPC.
-       // We accept this risk for now or could implement compensation logic.
+       // No transaction across the two writes: undo the history row so a retry
+       // does not leave the tenant listed in history twice.
+       if (history?.id) {
+         const { error: undoError } = await supabaseServer.from("tenant_history").delete().eq("id", history.id);
+         if (undoError) console.error("[Server Action] Could not undo tenant history:", undoError);
+       }
        return { success: false, message: "ไม่สามารถอัปเดตสถานะผู้เช่าได้: " + updateError.message };
     }
 

@@ -119,14 +119,16 @@ async function fetchNotificationSummaries(
 ): Promise<NotificationSummary[]> {
   if (!userId) return [];
 
-  const { data, error: dbError } = await supabase
-    .from("notification_summaries")
-    .select("*")
-    .eq("user_id", userId)
-    .order("date", { ascending: false });
-
-  if (dbError) throw dbError;
-  return data || [];
+  // One summary per day: after ~3 years a single select would stop at the 1,000-row cap.
+  return fetchAllRows<NotificationSummary>((from, to) =>
+    supabase
+      .from("notification_summaries")
+      .select("*")
+      .eq("user_id", userId)
+      .order("date", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 }
 
 async function fetchDocuments({

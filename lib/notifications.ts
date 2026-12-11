@@ -2,6 +2,42 @@ import { supabaseAdmin, supabase } from "./supabase";
 import type { NotificationItem, NotificationPriority, NotificationType, Tenant, Condo } from "./supabase";
 import nodemailer from "nodemailer";
 import { bangkokToday } from "./payment-validation";
+import { fetchAllRows } from "./fetch-all-rows";
+
+/** Tenant and condo names are typed by users; never let them become markup in an email. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** Identity of a notification within one day, so re-running the check adds nothing twice. */
+const itemKey = (item: NotificationItem) =>
+  [item.type, item.tenant_id ?? "", item.condo_id ?? "", item.message].join("|");
+
+/**
+ * Day of month a condo installment is due on, from the free-text field
+ * (e.g. "5", "05", "ทุกวันที่ 5"). Returns null when no day 1–31 is present.
+ */
+export function parseDueDay(value: unknown): number | null {
+  const match = String(value ?? "").match(/\d{1,2}/);
+  if (!match) return null;
+  const day = Number(match[0]);
+  return day >= 1 && day <= 31 ? day : null;
+}
+
+/** Due days past the end of a short month (29–31) fall on its last day. */
+export function isDueToday(dueDay: number, today: Date): boolean {
+  const day = today.getUTCDate();
+  const lastDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
+  return dueDay === day || (day === lastDay && dueDay > lastDay);
+}
+
+/** "YYYY-MM-DD" shown as a Thai date without shifting through the server timezone. */
+const thaiDate = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString("th-TH", { timeZone: "UTC" });
 
 // Email configuration for notifications
 const NOTIFICATION_EMAIL_CONFIG = {
@@ -64,15 +100,15 @@ async function sendNotificationEmail(
         .map(
           (n) => `
         <div style="border-left: 4px solid ${color}; padding: 10px; margin: 10px 0; background: #f9f9f9;">
-          <strong>${n.title}</strong>
-          <p style="margin: 5px 0; color: #666;">${n.message}</p>
-          ${n.amount ? `<p style="margin: 5px 0; font-weight: bold;">จำนวนเงิน: ฿${n.amount.toLocaleString()}</p>` : ""}
+          <strong>${escapeHtml(n.title)}</strong>
+          <p style="margin: 5px 0; color: #666;">${escapeHtml(n.message)}</p>
+          ${n.amount ? `<p style="margin: 5px 0; font-weight: bold;">จำนวนเงิน: ฿${Number(n.amount).toLocaleString()}</p>` : ""}
         </div>
       `
         )
         .join("");
 
-    const greeting = recipientName ? `สวัสดี ${recipientName},` : "สวัสดี,";
+    const greeting = recipientName ? `สวัสดี ${escapeHtml(recipientName)},` : "สวัสดี,";
 
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -228,6 +264,17 @@ const addDaysUtc = (date: Date, days: number): Date => {
   return next;
 };
 
+/** fetchAllRows in the { data, error } shape the checks below already handle. */
+async function readAll<T = any>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  try {
+    return { data: await fetchAllRows<T>(page), error: null };
+  } catch (err: any) {
+    return { data: null, error: { message: err?.message ?? String(err) } };
+  }
+}
+
 /**
  * ตรวจสอบและสร้าง notification summaries
  */
@@ -271,18 +318,23 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
   try {
     // ==================== 1. ค่าเช่าเกินกำหนด (rent_overdue) ====================
     console.log("[Notifications] Checking overdue rent payments...");
-    const { data: overduePayments, error: overdueError } = await client
-      .from("rent_payments")
-      .select(`
-        *,
-        tenant:tenant_id(
-          id,
-          full_name,
-          condo:condo_id(id, name, room_number, user_id)
-        )
-      `)
-      .in("status", ["unpaid", "overdue"])
-      .lt("due_date", todayStr);
+    // Spans every user, so it can pass the 1,000-row response cap: read all pages.
+    const { data: overduePayments, error: overdueError } = await readAll((from, to) =>
+      client
+        .from("rent_payments")
+        .select(`
+          *,
+          tenant:tenant_id(
+            id,
+            full_name,
+            condo:condo_id(id, name, room_number, user_id)
+          )
+        `)
+        .in("status", ["unpaid", "overdue"])
+        .lt("due_date", todayStr)
+        .order("id")
+        .range(from, to),
+    );
 
     if (overdueError) {
       result.errors.push(`Overdue check failed: ${overdueError.message}`);
@@ -298,7 +350,7 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
         addItem(tenant.condo.user_id, {
           type: "rent_overdue",
           title: `ค่าเช่าเกินกำหนด ${daysOverdue} วัน`,
-          message: `ผู้เช่า: ${tenant.full_name} | ห้อง: ${tenant.condo.name} (${tenant.condo.room_number}) | ครบกำหนด: ${new Date(payment.due_date).toLocaleDateString("th-TH")}`,
+          message: `ผู้เช่า: ${tenant.full_name} | ห้อง: ${tenant.condo.name} (${tenant.condo.room_number}) | ครบกำหนด: ${thaiDate(payment.due_date)}`,
           priority: "high",
           amount: payment.amount,
           tenant_id: tenant.id,
@@ -310,18 +362,22 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
 
     // ==================== 2. ค่าเช่าใกล้ครบกำหนด (rent_due) ====================
     console.log(`[Notifications] Checking rent due tomorrow (${tomorrowStr})...`);
-    const { data: dueSoonPayments, error: dueSoonError } = await client
-      .from("rent_payments")
-      .select(`
-        *,
-        tenant:tenant_id(
-          id,
-          full_name,
-          condo:condo_id(id, name, room_number, user_id)
-        )
-      `)
-      .eq("due_date", tomorrowStr)
-      .neq("status", "paid");
+    const { data: dueSoonPayments, error: dueSoonError } = await readAll((from, to) =>
+      client
+        .from("rent_payments")
+        .select(`
+          *,
+          tenant:tenant_id(
+            id,
+            full_name,
+            condo:condo_id(id, name, room_number, user_id)
+          )
+        `)
+        .eq("due_date", tomorrowStr)
+        .neq("status", "paid")
+        .order("id")
+        .range(from, to),
+    );
 
     if (dueSoonError) {
       result.errors.push(`Due soon check failed: ${dueSoonError.message}`);
@@ -333,7 +389,7 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
         addItem(tenant.condo.user_id, {
           type: "rent_due",
           title: "ค่าเช่าครบกำหนดพรุ่งนี้",
-          message: `ผู้เช่า: ${tenant.full_name} | ห้อง: ${tenant.condo.name} (${tenant.condo.room_number}) | ครบกำหนด: ${new Date(payment.due_date).toLocaleDateString("th-TH")}`,
+          message: `ผู้เช่า: ${tenant.full_name} | ห้อง: ${tenant.condo.name} (${tenant.condo.room_number}) | ครบกำหนด: ${thaiDate(payment.due_date)}`,
           priority: "medium",
           amount: payment.amount,
           tenant_id: tenant.id,
@@ -345,15 +401,19 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
 
     // ==================== 3. สัญญาใกล้หมดอายุ (contract_expiring) ====================
     console.log("[Notifications] Checking expiring contracts...");
-    const { data: expiringTenants, error: expiringError } = await client
-      .from("tenants")
-      .select(`
-        *,
-        condo:condo_id(id, name, room_number, user_id)
-      `)
-      .eq("is_active", true)
-      .lte("rental_end", in60DaysStr)
-      .gt("rental_end", todayStr);
+    const { data: expiringTenants, error: expiringError } = await readAll((from, to) =>
+      client
+        .from("tenants")
+        .select(`
+          *,
+          condo:condo_id(id, name, room_number, user_id)
+        `)
+        .eq("is_active", true)
+        .lte("rental_end", in60DaysStr)
+        .gt("rental_end", todayStr)
+        .order("id")
+        .range(from, to),
+    );
 
     if (expiringError) {
       result.errors.push(`Contract expiring check failed: ${expiringError.message}`);
@@ -369,7 +429,7 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
         addItem(condo.user_id, {
           type: "contract_expiring",
           title: `สัญญาหมดอายุใน ${daysUntilExpiry} วัน`,
-          message: `ผู้เช่า: ${tenant.full_name} | ห้อง: ${condo.name} (${condo.room_number}) | สิ้นสุด: ${new Date(tenant.rental_end).toLocaleDateString("th-TH")}`,
+          message: `ผู้เช่า: ${tenant.full_name} | ห้อง: ${condo.name} (${condo.room_number}) | สิ้นสุด: ${thaiDate(tenant.rental_end)}`,
           priority: daysUntilExpiry <= 30 ? "high" : "medium",
           amount: tenant.monthly_rent,
           tenant_id: tenant.id,
@@ -383,19 +443,23 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
     console.log("[Notifications] Checking condo payment due dates...");
     const todayDay = today.getUTCDate().toString();
     
-    const { data: condosDue, error: condosDueError } = await client
-      .from("condos")
-      .select("*")
-      .eq("is_active", true)
-      .not("payment_due_date", "is", null);
+    const { data: condosDue, error: condosDueError } = await readAll((from, to) =>
+      client
+        .from("condos")
+        .select("*")
+        .eq("is_active", true)
+        .not("payment_due_date", "is", null)
+        .order("id")
+        .range(from, to),
+    );
 
     if (condosDueError) {
       result.errors.push(`Condo payment check failed: ${condosDueError.message}`);
     } else if (condosDue) {
       let condoPaymentCount = 0;
       for (const condo of condosDue) {
-        const dueDay = String(condo.payment_due_date).trim();
-        if (dueDay !== todayDay) continue;
+        const dueDay = parseDueDay(condo.payment_due_date);
+        if (dueDay === null || !isDueToday(dueDay, today)) continue;
         if (!condo.user_id) continue;
 
         addItem(condo.user_id, {
@@ -412,64 +476,80 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
     }
 
     // ==================== Upsert notification summaries ====================
+    // The cron may run more than once a day. Keep each item once and email only
+    // what the recipient has not been sent yet, instead of duplicating both.
+    const emailMap = new Map<string, UserNotificationData>();
     if (userDataMap.size > 0) {
       console.log(`[Notifications] Upserting ${userDataMap.size} notification summaries...`);
-      
-      for (const [userId, userData] of userDataMap) {
-        const { data: existing, error: selectError } = await client
-          .from("notification_summaries")
-          .select("id, items")
-          .eq("user_id", userId)
-          .eq("date", todayStr)
-          .single();
 
-        if (selectError && selectError.code !== "PGRST116") {
-          result.errors.push(`Select failed for user ${userId}: ${selectError.message}`);
-          continue;
-        }
+      const userIds = Array.from(userDataMap.keys());
+      const { data: existingRows, error: selectError } = await client
+        .from("notification_summaries")
+        .select("id, user_id, items, email_sent")
+        .in("user_id", userIds)
+        .eq("date", todayStr);
 
-        if (existing) {
-          // Update existing record - merge items
-          const existingItems = existing.items || [];
-          const mergedItems = [...existingItems, ...userData.items];
-          const highCount = mergedItems.filter(i => i.priority === "high").length;
-          const mediumCount = mergedItems.filter(i => i.priority === "medium").length;
+      if (selectError) {
+        result.errors.push(`Select failed: ${selectError.message}`);
+      } else {
+        const existingByUser = new Map<string, { id: string; items: NotificationItem[] | null; email_sent: boolean }>(
+          (existingRows ?? []).map((row: any) => [row.user_id, row]),
+        );
 
-          const { error: updateError } = await client
-            .from("notification_summaries")
-            .update({
-              items: mergedItems,
-              total_count: mergedItems.length,
-              high_count: highCount,
-              medium_count: mediumCount,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", existing.id);
+        for (const [userId, userData] of userDataMap) {
+          const existing = existingByUser.get(userId);
 
-          if (updateError) {
-            result.errors.push(`Update failed for user ${userId}: ${updateError.message}`);
-          } else {
-            result.updated++;
-          }
-        } else {
-          // Insert new record
-          const { error: insertError } = await client
-            .from("notification_summaries")
-            .insert({
-              user_id: userId,
-              date: todayStr,
-              items: userData.items,
-              total_count: userData.items.length,
-              high_count: userData.high_count,
-              medium_count: userData.medium_count,
-              is_read: false,
-              email_sent: false,
+          if (existing) {
+            const existingItems = existing.items || [];
+            const seen = new Set(existingItems.map(itemKey));
+            const newItems = userData.items.filter((item) => {
+              const key = itemKey(item);
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
             });
+            const mergedItems = [...existingItems, ...newItems];
+            const toEmail = existing.email_sent ? newItems : mergedItems;
+            if (toEmail.length > 0) emailMap.set(userId, { ...userData, items: toEmail });
+            if (newItems.length === 0) continue;
 
-          if (insertError) {
-            result.errors.push(`Insert failed for user ${userId}: ${insertError.message}`);
+            const { error: updateError } = await client
+              .from("notification_summaries")
+              .update({
+                items: mergedItems,
+                total_count: mergedItems.length,
+                high_count: mergedItems.filter((i) => i.priority === "high").length,
+                medium_count: mergedItems.filter((i) => i.priority === "medium").length,
+                is_read: false,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", existing.id);
+
+            if (updateError) {
+              result.errors.push(`Update failed for user ${userId}: ${updateError.message}`);
+            } else {
+              result.updated++;
+            }
           } else {
-            result.created++;
+            const { error: insertError } = await client
+              .from("notification_summaries")
+              .insert({
+                user_id: userId,
+                date: todayStr,
+                items: userData.items,
+                total_count: userData.items.length,
+                high_count: userData.high_count,
+                medium_count: userData.medium_count,
+                is_read: false,
+                email_sent: false,
+              });
+
+            if (insertError) {
+              result.errors.push(`Insert failed for user ${userId}: ${insertError.message}`);
+            } else {
+              result.created++;
+              emailMap.set(userId, userData);
+            }
           }
         }
       }
@@ -477,24 +557,23 @@ export async function checkAndGenerateNotifications(now: Date = new Date()): Pro
     }
 
     // ==================== Send emails ====================
-    if (allItems.length > 0) {
-      const emailResult = await sendUserSpecificEmails(userDataMap, allItems, client);
-      
+    const emailItems = Array.from(emailMap.values()).flatMap((u) => u.items);
+    if (emailItems.length > 0) {
+      const emailResult = await sendUserSpecificEmails(emailMap, emailItems, client);
+
       if (emailResult.adminSent || emailResult.usersSent > 0) {
         result.emailsSent = (emailResult.adminSent ? 1 : 0) + emailResult.usersSent;
-        
-        // Mark summaries as email_sent
-        for (const userId of userDataMap.keys()) {
-          await client
-            .from("notification_summaries")
-            .update({ email_sent: true, email_sent_at: new Date().toISOString() })
-            .eq("user_id", userId)
-            .eq("date", todayStr);
-        }
-        
+
+        // Mark summaries as email_sent (one request for every recipient)
+        await client
+          .from("notification_summaries")
+          .update({ email_sent: true, email_sent_at: new Date().toISOString() })
+          .in("user_id", Array.from(emailMap.keys()))
+          .eq("date", todayStr);
+
         console.log(`[Notifications] ✅ Emails sent: Admin=${emailResult.adminSent}, Users=${emailResult.usersSent}`);
       }
-      
+
       if (emailResult.errors.length > 0) {
         result.errors.push(...emailResult.errors);
       }

@@ -58,7 +58,8 @@ export function TenantFormModal({
             onChange={(event) => form.setField("condo_id", event.target.value)}
           >
             <option value="">เลือกคอนโด</option>
-            {condos.map((condo) => {
+            {/* Deactivated condos only stay selectable for the record already on them. */}
+            {condos.filter((condo) => condo.is_active || condo.id === formData.condo_id).map((condo) => {
               const isOccupied = tenants.some(
                 (t) => t.is_active && t.condo_id === condo.id && t.id !== editingTenant?.id,
               )

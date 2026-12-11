@@ -2,6 +2,11 @@
 
 import { createAuthenticatedSupabaseClient as createSupabaseServerClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
+
+// "YYYY-MM-DD" parts read from the string itself: new Date() would shift the day
+// through the server timezone.
+const datePart = (date: string, index: 0 | 1 | 2) => Number(String(date).slice(0, 10).split("-")[index]);
 
 export type ActionResult = {
   success: boolean;
@@ -112,8 +117,7 @@ export async function copyPersonalFinancesFromMonthAction(
 
     const newRecords = sourceRecords.map((record) => {
       // Keep the same day if possible, or clamp to last day of target month
-      const originalDate = new Date(record.date);
-      const day = Math.min(originalDate.getDate(), lastDayOfTargetMonth);
+      const day = Math.min(datePart(record.date, 2), lastDayOfTargetMonth);
       const newDateStr = `${targetMonth}-${String(day).padStart(2, '0')}`;
 
       return {
@@ -149,14 +153,17 @@ export async function getYearlyPersonalFinanceSummaryAction(
     const endDate = `${year}-12-31`;
 
     const supabaseServer = await createSupabaseServerClient();
-    const { data: records, error } = await supabaseServer
-      .from("personal_finances")
-      .select("amount, type, date")
-      .eq("user_id", userId)
-      .gte("date", startDate)
-      .lte("date", endDate);
-
-    if (error) throw error;
+    // A busy year can pass the 1,000-row response cap; read every page so totals are complete.
+    const records = await fetchAllRows<{ amount: number; type: string; date: string }>((from, to) =>
+      supabaseServer
+        .from("personal_finances")
+        .select("id, amount, type, date")
+        .eq("user_id", userId)
+        .gte("date", startDate)
+        .lte("date", endDate)
+        .order("id")
+        .range(from, to),
+    );
 
     // Group by month (1 to 12)
     const monthlySummary = Array.from({ length: 12 }, (_, i) => ({
@@ -167,11 +174,12 @@ export async function getYearlyPersonalFinanceSummaryAction(
     }));
 
     records?.forEach((record) => {
-      const monthIndex = new Date(record.date).getMonth(); // 0-based
+      const monthIndex = datePart(record.date, 1) - 1; // 0-based
+      if (!monthlySummary[monthIndex]) return;
       if (record.type === "income") {
-        monthlySummary[monthIndex].income += record.amount;
+        monthlySummary[monthIndex].income += Number(record.amount) || 0;
       } else if (record.type === "expense") {
-        monthlySummary[monthIndex].expense += record.amount;
+        monthlySummary[monthIndex].expense += Number(record.amount) || 0;
       }
       monthlySummary[monthIndex].net =
         monthlySummary[monthIndex].income - monthlySummary[monthIndex].expense;
@@ -192,12 +200,14 @@ export async function getAvailablePersonalFinanceYearsAction(
     // The easiest robust way is to select dates and extract years in JS, 
     // or use a custom RPC if data is huge. Since personal finance data is usually small:
     const supabaseServer = await createSupabaseServerClient();
-    const { data: records, error } = await supabaseServer
-      .from("personal_finances")
-      .select("date")
-      .eq("user_id", userId);
-
-    if (error) throw error;
+    const records = await fetchAllRows<{ date: string }>((from, to) =>
+      supabaseServer
+        .from("personal_finances")
+        .select("id, date")
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    );
 
     if (!records || records.length === 0) {
       return { success: true, data: [new Date().getFullYear()] };
@@ -206,7 +216,7 @@ export async function getAvailablePersonalFinanceYearsAction(
     const yearSet = new Set<number>();
     records.forEach(r => {
       if (r.date) {
-        yearSet.add(new Date(r.date).getFullYear());
+        yearSet.add(datePart(r.date, 0));
       }
     });
 
